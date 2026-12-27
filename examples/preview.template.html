@@ -1,0 +1,1768 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>GAS App Framework — Interactive Preview</title>
+  <!-- __FW_CSS__ -->
+
+  <style>
+    /* Preview-only layout helpers (unlayered so they sit cleanly above @layer fw-*) */
+    .demo-grid-metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 16px;
+    }
+    .demo-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 20px;
+    }
+    .demo-metric-val {
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--title-color);
+      line-height: 1.15;
+      font-variant-numeric: tabular-nums;
+      margin-top: 6px;
+    }
+    .demo-row-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .demo-grid-kpis {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 540px) {
+      .demo-grid-kpis { grid-template-columns: 1fr; }
+    }
+    .demo-section-view[hidden] { display: none !important; }
+    .demo-search-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      flex: 1 1 210px;
+      max-width: 310px;
+    }
+    .demo-search-wrap svg {
+      position: absolute;
+      left: 13px;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+    .demo-search-wrap .input {
+      padding-left: 38px;
+      padding-right: 34px;
+    }
+    .demo-search-clear {
+      position: absolute;
+      right: 8px;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: var(--fs-lg);
+      line-height: 1;
+    }
+    .demo-search-clear:hover {
+      background: var(--surface-hover);
+      color: var(--text);
+    }
+    .demo-token-chip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .demo-token-swatch {
+      width: 28px;
+      height: 28px;
+      border-radius: var(--radius-sm);
+      border: 1px solid rgba(128, 128, 128, 0.25);
+      flex-shrink: 0;
+    }
+    .demo-mobile-only { display: none; }
+    @media (max-width: 1280px) {
+    }
+    @media (max-width: 1180px) {
+      #crumb-sub-sep, #crumb-sub-wrap { display: none; }
+      :root { --sidebar-width: 236px; }
+    }
+    @media (max-width: 1080px) {
+    }
+    @media (max-width: 900px) {
+      .demo-mobile-only { display: inline-flex; }
+      .demo-hide-sm { display: none; }
+    }
+    .demo-inline-popover-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 10px;
+      max-width: 260px;
+    }
+    .demo-icon-svg { width: 16px; height: 16px; flex-shrink: 0; }
+    .demo-inline-meta { font-size: var(--fs-xs); color: var(--text-muted); }
+    .demo-helper-text { font-size: var(--fs-sm); color: var(--text-secondary); margin: 0; }
+    .demo-heading-text { flex: 1; font-weight: 600; color: var(--text); }
+    .demo-table-tight td, .demo-table-tight th { padding-inline: 10px; }
+    .demo-table-tight th:first-child, .demo-table-tight td:first-child { padding-left: 12px; }
+    .demo-table-tight th:last-child, .demo-table-tight td:last-child { padding-right: 12px; }
+    /* Keep preview brand logo neutral so section/theme switches feel intentional */
+    #app-sidebar .brand-logo { --brand-bg: #212529; --brand-color: #ffffff; }
+    :root[data-theme="dark"] #app-sidebar .brand-logo { --brand-bg: #e9ecef; --brand-color: #1a1b1e; }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) #app-sidebar .brand-logo { --brand-bg: #e9ecef; --brand-color: #1a1b1e; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+
+    <!-- COLLAPSIBLE LEFT SIDEBAR WITH COLLAPSIBLE GROUPS & NESTED SUB-NAV -->
+    <aside id="app-sidebar" class="app-sidebar" aria-label="Primary navigation">
+      <div class="sidebar-brand">
+        <div class="brand-identity">
+          <div class="brand-logo" aria-hidden="true">L</div>
+          <div class="brand-name">Academic Portal</div>
+        </div>
+        <button type="button" id="btn-collapse-sidebar" class="btn-icon demo-hide-sm" interestfor="tip-collapse" aria-label="Collapse sidebar">
+          <svg class="demo-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18"/></svg>
+        </button>
+        <div id="tip-collapse" popover="hint" class="fw-tooltip">Collapse or expand sidebar</div>
+      </div>
+
+      <div class="sidebar-scroll" id="sidebar-nav">
+        <!-- Group 1: Planning -->
+        <div class="nav-group-section" data-nav-group="planning" data-nav-accent="blue">
+          <button type="button" class="nav-group-label nav-group-toggle" aria-expanded="true" title="Planning">
+            <span class="nav-group-title">
+              <span class="nav-group-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>
+              <span>Planning</span>
+            </span>
+            <svg class="nav-group-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div class="nav-group-collapse is-open">
+            <div class="sidebar-nav-list">
+              <button type="button" class="sidebar-item active" data-view="assignments">
+                <span class="sidebar-item-left">
+                  <span class="sidebar-icon" aria-hidden="true"><svg class="demo-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6"/><path d="M9 16h4"/></svg></span>
+                  <span class="sidebar-item-label">Assignments</span>
+                </span>
+                <span class="sidebar-count" id="nav-count-assignments">12</span>
+              </button>
+              <div class="sidebar-subnav-collapse is-open">
+                <div class="sidebar-subnav-inner">
+                  <div class="sidebar-subnav" id="sidebar-status-subnav">
+                    <button type="button" class="sidebar-subitem active" data-sub-status="all"><span>All Items</span><span class="tabular-nums" id="sub-cnt-all">12</span></button>
+                    <button type="button" class="sidebar-subitem" data-sub-status="published"><span>Published</span><span class="tabular-nums" id="sub-cnt-published">5</span></button>
+                    <button type="button" class="sidebar-subitem" data-sub-status="scheduled"><span>Scheduled</span><span class="tabular-nums" id="sub-cnt-scheduled">3</span></button>
+                    <button type="button" class="sidebar-subitem" data-sub-status="draft"><span>Draft</span><span class="tabular-nums" id="sub-cnt-draft">4</span></button>
+                  </div>
+                </div>
+              </div>
+              <button type="button" class="sidebar-item" data-view="dashboard">
+                <span class="sidebar-item-left">
+                  <span class="sidebar-icon" aria-hidden="true"><svg class="demo-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 13l4-4"/><circle cx="12" cy="12" r="9"/><path d="M12 7v1"/></svg></span>
+                  <span class="sidebar-item-label">Dashboard</span>
+                </span>
+              </button>
+              <button type="button" class="sidebar-item" data-view="workflows">
+                <span class="sidebar-item-left">
+                  <span class="sidebar-icon" aria-hidden="true"><svg class="demo-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="18" rx="1"/><rect x="14" y="3" width="7" height="8" rx="1"/><rect x="14" y="15" width="7" height="6" rx="1"/></svg></span>
+                  <span class="sidebar-item-label">Standing &amp; Setup</span>
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Group 2: Components -->
+        <div class="nav-group-section" data-nav-group="interface" data-nav-accent="violet">
+          <button type="button" class="nav-group-label nav-group-toggle" aria-expanded="true" title="Interface">
+            <span class="nav-group-title">
+              <span class="nav-group-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg></span>
+              <span>Interface</span>
+            </span>
+            <svg class="nav-group-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div class="nav-group-collapse is-open">
+            <div class="sidebar-nav-list">
+              <button type="button" class="sidebar-item" data-view="controls">
+                <span class="sidebar-item-left">
+                  <span class="sidebar-icon" aria-hidden="true"><svg class="demo-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/><circle cx="9" cy="8" r="2.5" fill="var(--surface-chrome)"/><circle cx="15" cy="16" r="2.5" fill="var(--surface-chrome)"/></svg></span>
+                  <span class="sidebar-item-label">Forms &amp; Controls</span>
+                </span>
+              </button>
+              <button type="button" class="sidebar-item" data-view="modals">
+                <span class="sidebar-item-left">
+                  <span class="sidebar-icon" aria-hidden="true"><svg class="demo-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg></span>
+                  <span class="sidebar-item-label">Modals &amp; Toasts</span>
+                </span>
+              </button>
+              <button type="button" class="sidebar-item" data-view="theme">
+                <span class="sidebar-item-left">
+                  <span class="sidebar-icon" aria-hidden="true"><svg class="demo-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg></span>
+                  <span class="sidebar-item-label">Theme &amp; Density</span>
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Group 3: Collapsed by default to show toggle transition -->
+        <div class="nav-group-section" data-nav-group="settings" data-nav-accent="teal">
+          <button type="button" class="nav-group-label nav-group-toggle" aria-expanded="false" title="Settings">
+            <span class="nav-group-title">
+              <span class="nav-group-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
+              <span>Settings</span>
+            </span>
+            <svg class="nav-group-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div class="nav-group-collapse" inert>
+            <div class="sidebar-nav-list">
+              <button type="button" class="sidebar-item" id="sidebar-open-settings">
+                <span class="sidebar-item-left">
+                  <span class="sidebar-icon" aria-hidden="true"><svg class="demo-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
+                  <span class="sidebar-item-label">Course Settings</span>
+                </span>
+              </button>
+              <button type="button" class="sidebar-item" id="sidebar-open-record-modal">
+                <span class="sidebar-item-left">
+                  <span class="sidebar-icon" aria-hidden="true"><svg class="demo-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/></svg></span>
+                  <span class="sidebar-item-label">Assignment Details</span>
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN WORKSPACE -->
+    <div class="app-main">
+      <!-- TOPBAR (56px, interactive 3-level breadcrumbs + expanding context pills + profile pill) -->
+      <header class="workspace-topbar">
+        <div class="workspace-topbar-left">
+          <button type="button" id="btn-mobile-menu" class="btn-icon demo-mobile-only" aria-label="Open navigation">
+            <svg class="demo-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+
+          <!-- Interactive 3-Level Breadcrumbs -->
+          <nav class="fw-breadcrumbs" aria-label="Breadcrumb">
+            <ol>
+              <li class="fw-crumb demo-hide-sm">
+                <button type="button" id="crumb-section-btn" class="fw-crumb-btn" popovertarget="crumb-section-pop">
+                  <span id="crumb-section-icon" class="fw-crumb-icon" aria-hidden="true" hidden></span>
+                  <span id="crumb-section-label">Planning</span>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="opacity:.7;"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+              </li>
+              <li class="fw-crumb demo-hide-sm"><span class="fw-crumb-sep" aria-hidden="true">/</span></li>
+              <li class="fw-crumb">
+                <button type="button" id="crumb-view-btn" class="fw-crumb-btn is-current" popovertarget="crumb-view-pop">
+                  <span id="crumb-view-icon" class="fw-crumb-icon" aria-hidden="true" hidden></span>
+                  <span id="crumb-view-label">Assignments</span>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="opacity:.7;"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+              </li>
+              <li class="fw-crumb demo-hide-sm" id="crumb-sub-sep"><span class="fw-crumb-sep" aria-hidden="true">/</span></li>
+              <li class="fw-crumb demo-hide-sm" id="crumb-sub-wrap">
+                <button type="button" id="crumb-sub-btn" class="fw-crumb-btn" popovertarget="crumb-sub-pop">
+                  <span id="crumb-sub-label">All Items</span>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="opacity:.7;"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+              </li>
+            </ol>
+          </nav>
+
+          <!-- Auto-synced from #sidebar-nav via syncBreadcrumbsFromSidebar() -->
+          <div id="crumb-section-pop" popover="auto" class="fw-popover">
+            <div class="fw-menu-body"></div>
+          </div>
+          <div id="crumb-view-pop" popover="auto" class="fw-popover">
+            <div class="fw-menu-body" id="view-popover-list"></div>
+          </div>
+          <div id="crumb-sub-pop" popover="auto" class="fw-popover">
+            <div class="fw-menu-body" id="crumb-sub-list"></div>
+          </div>
+        </div>
+
+        <div class="workspace-topbar-center demo-hide-sm"></div>
+
+        <div class="workspace-topbar-right">
+
+          <!-- Profile Menu Pill Trigger -->
+          <button type="button" class="fw-nav-pill fw-profile-pill" popovertarget="profile-popover">
+            <span class="demo-hide-sm">Alex</span>
+            <span class="fw-avatar" aria-hidden="true">AR</span>
+          </button>
+          <div id="profile-popover" popover="auto" class="fw-popover fw-popover-flush fw-popover-end" style="width: 268px;">
+            <div class="fw-menu-header">
+              <span class="fw-avatar fw-avatar-lg" aria-hidden="true">AR</span>
+              <div style="min-width: 0;">
+                <div style="font-weight: 700; font-size: var(--fs-base); color: var(--title-color);" class="truncate">Alex Rivera</div>
+                <div style="font-size: var(--fs-xs); color: var(--muted-accent);" class="truncate">alex.rivera@legacyknights.org</div>
+              </div>
+            </div>
+            <div class="fw-menu-body">
+              <button type="button" class="fw-menu-item" id="menu-open-settings">Course Settings</button>
+              <button type="button" class="fw-menu-item" id="menu-toggle-density">
+                <span>Density</span>
+                <span class="badge accent" id="menu-density-label">Comfortable</span>
+              </button>
+              <button type="button" class="fw-menu-item" id="menu-open-theme">Theme &amp; Density</button>
+              <div class="fw-menu-divider"></div>
+              <div style="padding: 4px 4px 8px;">
+                <div class="fw-theme-switch" role="group" aria-label="Color theme">
+                  <button type="button" data-scheme="light" aria-pressed="false" title="Light mode" aria-label="Use light mode">
+                    <svg class="demo-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+                  </button>
+                  <button type="button" data-scheme="dark" aria-pressed="false" title="Dark mode" aria-label="Use dark mode">
+                    <svg class="demo-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                  </button>
+                  <button type="button" data-scheme="auto" aria-pressed="true" title="Device setting" aria-label="Use device setting">
+                    <svg class="demo-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                  </button>
+                </div>
+              </div>
+              <button type="button" class="fw-menu-item is-danger" id="menu-signout">Sign Out</button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- WORKSPACE BODY -->
+      <main class="workspace-body">
+        <!-- VIEW 1: ASSIGNMENTS TABLE (Single Integrated Bar — No Stacked Rows) -->
+        <section class="demo-section-view" data-section="assignments" style="display: flex; flex-direction: column; gap: 0;">
+          <div class="fw-table-card">
+            <!-- Single 52px integrated strip: swaps in-place to Bulk Bar when rows are checked -->
+            <div class="fw-toolbar-integrated" id="assign-toolbar">
+              <div class="demo-row-wrap" id="toolbar-default-left" style="flex-wrap: nowrap; overflow-x: auto;">
+                <div class="segmented-control" role="tablist" aria-label="Filter by status" id="status-filter-control">
+                  <button type="button" class="segmented-item active" data-status="all" role="tab" aria-selected="true">All <span class="segmented-count" id="cnt-all">0</span></button>
+                  <button type="button" class="segmented-item" data-status="published" role="tab" aria-selected="false">Published <span class="segmented-count" id="cnt-published">0</span></button>
+                  <button type="button" class="segmented-item" data-status="scheduled" role="tab" aria-selected="false">Scheduled <span class="segmented-count" id="cnt-scheduled">0</span></button>
+                  <button type="button" class="segmented-item" data-status="draft" role="tab" aria-selected="false">Draft <span class="segmented-count" id="cnt-draft">0</span></button>
+                </div>
+              </div>
+
+              <div class="fw-expanding-group" id="toolbar-default-right">
+                <label class="fw-search-expand" id="assign-search-wrap" aria-label="Search assignments">
+                  <span class="fw-search-expand-icon" aria-hidden="true">
+                    <svg class="demo-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                  </span>
+                  <input type="text" id="assign-search" placeholder="Search..." autocomplete="off">
+                </label>
+                <button type="button" class="fw-expanding-btn is-primary" id="btn-add-assignment" aria-label="New assignment">
+                  <span class="fw-expanding-btn-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span>
+                  <span class="fw-expanding-btn-label"><span>New</span></span>
+                </button>
+                <button type="button" class="fw-expanding-btn is-light" id="btn-table-options" popovertarget="table-options-pop" aria-label="Table options" aria-expanded="false">
+                  <span class="fw-expanding-btn-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
+                  <span class="fw-expanding-btn-label"><span>Options</span></span>
+                </button>
+              </div>
+
+              <!-- Swapped in-place when rows are selected (adds zero vertical height!) -->
+              <div class="demo-row-wrap" id="bulk-bar" hidden style="width: 100%; justify-content: space-between;" role="region" aria-label="Selected item actions">
+                <span class="fw-bulk-count" id="bulk-count">0 selected</span>
+                <div class="demo-row-wrap">
+                  <button type="button" class="btn btn-primary" id="bulk-publish">Publish</button>
+                  <button type="button" class="btn" id="bulk-export">Export</button>
+                  <button type="button" class="btn btn-danger-light" id="bulk-delete">Delete</button>
+                  <button type="button" class="btn btn-subtle" id="bulk-clear">Clear</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="table-wrap" tabindex="0" role="region" aria-labelledby="assign-table-title">
+              <table class="data-table responsive-stack demo-table-tight" id="assignments-table">
+                <caption id="assign-table-title" class="visually-hidden">Assignments schedule and status</caption>
+                <thead>
+                  <tr>
+                    <th style="width: 38px;"><input type="checkbox" id="select-all-rows" class="fw-check" aria-label="Select visible assignments"></th>
+                    <th style="width: 32px;"><span class="visually-hidden">Details</span></th>
+                    <th style="min-width: 190px;"><button type="button" class="th-sort-btn" data-sort="title">Assignment <span data-sort-ind="title"></span></button></th>
+                    <th data-col-priority="2" data-col-key="lesson">Linked Lesson</th>
+                    <th data-col-priority="4" data-col-key="points"><button type="button" class="th-sort-btn" data-sort="points">Points <span data-sort-ind="points"></span></button></th>
+                    <th data-col-priority="3" data-col-key="due"><button type="button" class="th-sort-btn" data-sort="due">Due <span data-sort-ind="due"></span></button></th>
+                    <th>Status</th>
+                    <th style="width: 44px; text-align: right;"><span class="visually-hidden">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody id="assignments-tbody"></tbody>
+              </table>
+            </div>
+
+            <!-- Flush Pagination Footer -->
+            <div id="assign-pagination"></div>
+          </div>
+        </section>
+
+        <!-- Table Cog Menu -->
+        <div id="table-options-pop" popover="auto" class="fw-popover fw-popover-end">
+          <div class="fw-menu-body">
+            <button type="button" class="fw-menu-item" id="btn-export-csv">Export CSV</button>
+            <button type="button" class="fw-menu-item" id="btn-density-quick">Switch to Compact</button>
+            <div class="fw-menu-divider"></div>
+            <button type="button" class="fw-menu-item" id="btn-table-settings">Course Settings</button>
+          </div>
+        </div>
+
+        <!-- Shared Popovers for Inline Quick Edit & Row Overflow Menu -->
+        <div id="inline-edit-popover" popover="auto" class="fw-popover fw-popover-flush" style="width: 248px;">
+          <div class="fw-menu-header" style="padding: 9px 14px;">
+            <span class="micro-label" id="inline-edit-title">Quick Edit</span>
+          </div>
+          <div class="demo-inline-popover-grid" id="inline-edit-chips"></div>
+        </div>
+
+        <div id="row-actions-popover" popover="auto" class="fw-popover fw-popover-end">
+          <div class="fw-menu-body">
+            <button type="button" class="fw-menu-item" data-row-menu="drawer">Open Details</button>
+            <button type="button" class="fw-menu-item" data-row-menu="duplicate">Duplicate</button>
+            <button type="button" class="fw-menu-item" data-row-menu="copy-id">Copy ID</button>
+            <div class="fw-menu-divider"></div>
+            <button type="button" class="fw-menu-item is-danger" data-row-menu="delete">Delete</button>
+          </div>
+        </div>
+
+        <!-- VIEW 2: DASHBOARD (Unified Metric Strip, Matching Framed Panels, Accordions) -->
+        <section class="demo-section-view" data-section="dashboard" hidden style="display: flex; flex-direction: column; gap: 20px;">
+          <div class="fw-kpi-strip" role="region" aria-label="Assignment summary">
+            <button type="button" class="fw-kpi-cell" data-kpi-filter="published">
+              <span class="fw-kpi-label"><span>Published</span><span aria-hidden="true">›</span></span>
+              <span class="fw-kpi-value" id="metric-published">0</span>
+              <span class="fw-kpi-meta">Visible to students</span>
+            </button>
+            <button type="button" class="fw-kpi-cell" data-kpi-filter="scheduled">
+              <span class="fw-kpi-label"><span>Scheduled</span><span aria-hidden="true">›</span></span>
+              <span class="fw-kpi-value" id="metric-scheduled">0</span>
+              <span class="fw-kpi-meta">Queued for release</span>
+            </button>
+            <button type="button" class="fw-kpi-cell" data-kpi-filter="draft">
+              <span class="fw-kpi-label"><span>Drafts</span><span aria-hidden="true">›</span></span>
+              <span class="fw-kpi-value" id="metric-draft">0</span>
+              <span class="fw-kpi-meta">Not yet posted</span>
+            </button>
+            <div class="fw-kpi-cell">
+              <span class="fw-kpi-label">
+                <span>Total Points</span>
+                <button type="button" class="fw-toggletip-btn" interestfor="tip-points-info" popovertarget="tip-points-info" popovertargetaction="show" aria-label="About total points">?</button>
+              </span>
+              <div id="tip-points-info" popover="hint" class="fw-tooltip">Sum of all published, scheduled, and draft assignments in the current grading period.</div>
+              <span class="fw-kpi-value" id="metric-points">0</span>
+              <span class="fw-kpi-meta">Current grading term</span>
+            </div>
+          </div>
+
+          <div class="demo-grid-2" style="align-items: stretch;">
+            <div class="panel-framed" style="display: flex; flex-direction: column;">
+              <div class="panel-framed-header">
+                <h2>Grading Progress</h2>
+                <span class="demo-inline-meta tabular-nums">Quarter 2</span>
+              </div>
+              <div class="panel-framed-body" style="flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 18px;">
+                <div style="display: flex; flex-direction: column; gap: 8px;">
+                  <div class="kv-row"><span class="kv-label">Submissions graded</span><span class="kv-value tabular-nums">78%</span></div>
+                  <div class="fw-progress is-success" role="progressbar" aria-valuenow="78" aria-valuemin="0" aria-valuemax="100" style="--progress: 78%;">
+                    <div class="fw-progress-bar"></div>
+                  </div>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 8px;">
+                  <div class="kv-row"><span class="kv-label">Parent confirmations</span><span class="kv-value tabular-nums">42%</span></div>
+                  <div class="fw-progress is-warning" role="progressbar" aria-valuenow="42" aria-valuemin="0" aria-valuemax="100" style="--progress: 42%;">
+                    <div class="fw-progress-bar"></div>
+                  </div>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 8px;">
+                  <div class="kv-row"><span class="kv-label">Nightly data sync</span><span class="kv-value">In progress</span></div>
+                  <div class="fw-progress is-indeterminate" role="progressbar" aria-label="Syncing data">
+                    <div class="fw-progress-bar"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel-framed" style="display: flex; flex-direction: column;">
+              <div class="panel-framed-header">
+                <h2>Linked Classrooms</h2>
+                <button type="button" class="btn btn-light" id="dash-open-settings">Course Settings</button>
+              </div>
+              <div class="panel-framed-body" style="padding: 0; flex: 1; display: flex; flex-direction: column;">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--border); flex: 1;">
+                  <div>
+                    <div style="font-weight: 700; color: var(--text);">Section 1 — Period 2</div>
+                    <div class="demo-inline-meta" style="margin-top: 2px;">24 students &middot; Auto-sync enabled</div>
+                  </div>
+                </div>
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; flex: 1;">
+                  <div>
+                    <div style="font-weight: 700; color: var(--text);">Section 2 — Period 5</div>
+                    <div class="demo-inline-meta" style="margin-top: 2px;">22 students &middot; Gradebook linked</div>
+                  </div>
+                  <span class="badge warning">Sync paused</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Native <details> Accordion with Expand/Collapse All -->
+          <section class="fw-accordion" aria-labelledby="student-360-heading">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 2px;">
+              <h2 id="student-360-heading" class="card-title">Student 360 Summary</h2>
+              <button type="button" class="btn btn-light" data-toggle-all aria-expanded="false">
+                <span class="label-expand">Expand all</span>
+                <span class="label-collapse">Collapse all</span>
+              </button>
+            </div>
+            <details class="fw-accordion-item" open>
+              <summary>Academic Standing &amp; Grades <span class="fw-accordion-meta">89.4% Avg</span></summary>
+              <div class="fw-accordion-body">
+                <div class="kv-row"><span class="kv-label">Current Eligibility</span><span class="kv-value">Eligible</span></div>
+                <div class="kv-row" style="margin-top: 8px;"><span class="kv-label">Missing Work</span><span class="kv-value tabular-nums">1 assignment</span></div>
+              </div>
+            </details>
+            <details class="fw-accordion-item">
+              <summary>Attendance &amp; Tardies <span class="fw-accordion-meta">96.2%</span></summary>
+              <div class="fw-accordion-body">
+                No tardy referrals triggered this quarter. Instructional hours remain above HB 410 thresholds.
+              </div>
+            </details>
+            <details class="fw-accordion-item">
+              <summary>Support Plans &amp; Accommodations <span class="fw-accordion-meta">2 notes</span></summary>
+              <div class="fw-accordion-body">
+                Extended time (1.5×) for unit exams and small-group testing room assignment on file.
+              </div>
+            </details>
+          </section>
+        </section>
+
+        <!-- VIEW 3: STANDING & SETUP (Step Progress Tracker + Resizable Split Pane) -->
+        <section class="demo-section-view" data-section="workflows" hidden style="display: flex; flex-direction: column; gap: 20px;">
+          <div class="card" style="display: flex; flex-direction: column; gap: 16px;">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+              <h1 class="section-title">Semester Exam Setup</h1>
+              <div class="demo-row-wrap">
+                <button type="button" class="btn btn-light" id="step-prev">Previous</button>
+                <button type="button" class="btn btn-primary" id="step-next">Next Step</button>
+              </div>
+            </div>
+            <ol class="fw-stepper" id="exam-stepper">
+              <li class="fw-step" data-state="done" data-step="0">
+                <button type="button" class="fw-step-btn"><span class="fw-step-num">✓</span><span>Roster</span></button>
+              </li>
+              <li class="fw-step" data-state="active" data-step="1">
+                <button type="button" class="fw-step-btn" aria-current="step"><span class="fw-step-num">2</span><span>Schedule</span></button>
+              </li>
+              <li class="fw-step" data-state="todo" data-step="2">
+                <button type="button" class="fw-step-btn"><span class="fw-step-num">3</span><span>Proctor Rooms</span></button>
+              </li>
+              <li class="fw-step" data-state="locked" data-step="3">
+                <button type="button" class="fw-step-btn" disabled><span class="fw-step-num">4</span><span>Permission Slips</span></button>
+              </li>
+            </ol>
+            <div class="card-tinted" id="step-content">
+              <strong>Step 2 — Exam Schedule:</strong> Assign exam dates and morning/afternoon sessions before generating room rosters.
+            </div>
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: 10px;">
+            <h2 class="card-title">Weekly Standing Review</h2>
+            <div class="fw-split-pane" id="standing-split-pane">
+              <div class="fw-split-master" id="split-master-list" role="listbox" aria-label="Students"></div>
+              <div class="fw-split-resizer" aria-label="Resize student list panel"></div>
+              <div class="fw-split-detail" id="split-detail-pane"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 4: FORMS & CONTROLS (Scrollable Tabs, Combobox, Date Picker, Dropzone, Validation, Copy, Check/Radio) -->
+        <section class="demo-section-view" data-section="controls" hidden style="display: flex; flex-direction: column; gap: 20px;">
+          <div class="card">
+            <div class="fw-tabs" id="controls-tabs">
+              <div class="fw-tablist" role="tablist" aria-label="Control categories">
+                <button type="button" class="fw-tab" id="tab-inputs" aria-selected="true">Inputs</button>
+                <button type="button" class="fw-tab" id="tab-combobox" aria-selected="false">Proctors &amp; Dates</button>
+                <button type="button" class="fw-tab" id="tab-upload" aria-selected="false">Dropzone</button>
+                <button type="button" class="fw-tab" id="tab-buttons" aria-selected="false">Buttons</button>
+                <button type="button" class="fw-tab" id="tab-choices" aria-selected="false">Choices</button>
+                <button type="button" class="fw-tab" id="tab-copy" aria-selected="false">Copy &amp; Switches</button>
+                <button type="button" class="fw-tab" id="tab-empty" aria-selected="false">Alerts &amp; Empty</button>
+              </div>
+
+              <div role="tabpanel" aria-labelledby="tab-inputs" tabindex="0">
+                <div class="fw-tabpanel-inner demo-grid-2">
+                  <div class="field-group">
+                    <label class="field-label" for="ctrl-course-name">Course Name</label>
+                    <input id="ctrl-course-name" type="text" class="input" value="Biology Honors">
+                    <span class="field-hint">Displayed on schedules and parent packets.</span>
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label" for="ctrl-room-code">Room Code</label>
+                    <input id="ctrl-room-code" type="text" class="input is-invalid" value="RM-??" aria-invalid="true" aria-describedby="ctrl-room-err">
+                    <span id="ctrl-room-err" class="field-error">Use letters and numbers only (e.g., B204).</span>
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label" for="ctrl-term">Grading Period</label>
+                    <select id="ctrl-term" class="input">
+                      <option>Quarter 1</option>
+                      <option selected>Quarter 2</option>
+                      <option>Quarter 3</option>
+                      <option>Quarter 4</option>
+                    </select>
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label" for="ctrl-notes">Notes</label>
+                    <textarea id="ctrl-notes" class="input" placeholder="Instructions for proctors or families..."></textarea>
+                  </div>
+                </div>
+              </div>
+
+              <div role="tabpanel" aria-labelledby="tab-combobox" hidden="until-found">
+                <div class="fw-tabpanel-inner demo-grid-2">
+                  <div class="field-group">
+                    <span class="field-label">Assigned Proctors</span>
+                    <div id="proctor-combobox"></div>
+                    <span class="field-hint">Type to filter, Enter to toggle, Backspace to remove last. Hover or click +N to see all.</span>
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label" for="exam-date-input">Exam Date</label>
+                    <div class="fw-date-row" id="exam-date-picker">
+                      <input id="exam-date-input" type="date" class="input fw-date-input">
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div role="tabpanel" aria-labelledby="tab-upload" hidden="until-found">
+                <div class="fw-tabpanel-inner">
+                  <label class="fw-dropzone" id="csv-dropzone">
+                    <input type="file" accept=".csv,.json" multiple class="visually-hidden">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="color: var(--title-color);"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    <span class="fw-dropzone-title">Drop locker or roster files here</span>
+                    <span class="fw-dropzone-hint">Accepts .csv or .json up to 10 MB</span>
+                  </label>
+                  <div class="fw-file-list" id="csv-file-list"></div>
+                </div>
+              </div>
+
+              <div role="tabpanel" aria-labelledby="tab-buttons" hidden="until-found">
+                <div class="fw-tabpanel-inner" style="display: flex; flex-direction: column; gap: 16px;">
+                  <div class="demo-row-wrap">
+                    <button type="button" class="btn btn-primary">Save Changes</button>
+                    <button type="button" class="btn btn-light">Cancel</button>
+                    <button type="button" class="btn">Export</button>
+                    <button type="button" class="btn btn-subtle">Reset</button>
+                    <button type="button" class="btn btn-danger">Delete</button>
+                    <button type="button" class="btn btn-danger-light">Archive</button>
+                    <button type="button" class="btn btn-primary" disabled>Disabled</button>
+                    <div class="fw-split-pill" style="--split-accent: #12b886;">
+                      <span class="fw-split-pill-part">Unit 4</span>
+                      <span class="fw-split-pill-divider"></span>
+                      <button type="button" class="fw-split-pill-part">Cell Membrane</button>
+                      <span class="fw-split-pill-divider"></span>
+                      <button type="button" class="fw-split-pill-part is-detach" aria-label="Detach">&times;</button>
+                    </div>
+                    <span class="fw-expanding-group">
+                    <button type="button" class="fw-expanding-btn is-light" aria-label="Export CSV">
+                      <span class="fw-expanding-btn-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span>
+                      <span class="fw-expanding-btn-label"><span>Export</span></span>
+                    </button>
+                    <button type="button" class="fw-expanding-btn is-primary" aria-label="Add item">
+                      <span class="fw-expanding-btn-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span>
+                      <span class="fw-expanding-btn-label"><span>Add Item</span></span>
+                    </button>
+                    </span>
+                  </div>
+                  <div class="demo-row-wrap">
+                    <span class="badge success">Published</span>
+                    <span class="badge warning">Pending</span>
+                    <span class="badge danger">Overdue</span>
+                    <span class="badge info">Scheduled</span>
+                  </div>
+                </div>
+              </div>
+
+              <div role="tabpanel" aria-labelledby="tab-choices" hidden="until-found">
+                <div class="fw-tabpanel-inner demo-grid-2">
+                  <fieldset class="fw-choice-group">
+                    <legend>Notification Channels</legend>
+                    <label class="fw-choice-row"><input type="checkbox" class="fw-check" checked><span>Email parent summary on Fridays</span></label>
+                    <label class="fw-choice-row"><input type="checkbox" class="fw-check" checked><span>Flag missing lab safety forms</span></label>
+                    <label class="fw-choice-row"><input type="checkbox" class="fw-check"><span>Send daily homeroom digest</span></label>
+                  </fieldset>
+                  <fieldset class="fw-choice-group">
+                    <legend>Exam Session Default</legend>
+                    <label class="fw-choice-row"><input type="radio" name="session-pref" class="fw-radio" checked><span>Morning (8:15 AM)</span></label>
+                    <label class="fw-choice-row"><input type="radio" name="session-pref" class="fw-radio"><span>Afternoon (12:30 PM)</span></label>
+                    <label class="fw-choice-row"><input type="radio" name="session-pref" class="fw-radio"><span>Extended Study Hall</span></label>
+                  </fieldset>
+                </div>
+              </div>
+
+              <div role="tabpanel" aria-labelledby="tab-copy" hidden="until-found">
+                <div class="fw-tabpanel-inner demo-grid-2">
+                  <div class="field-group">
+                    <label class="field-label" for="copy-share-url">Permission Slip Link</label>
+                    <div class="fw-copy-group">
+                      <input id="copy-share-url" type="text" readonly value="https://script.google.com/macros/s/AKfycbx.../exec?slip=2026-Q2">
+                      <button type="button" class="fw-copy-btn" data-copy-target="copy-share-url">Copy</button>
+                    </div>
+                  </div>
+                  <div style="display: flex; flex-direction: column; gap: 12px; justify-content: center;">
+                    <label class="fw-switch"><input type="checkbox" checked><span>Auto-sync grades nightly</span></label>
+                    <label class="fw-switch"><input type="checkbox"><span>Lock edits after grading window</span></label>
+                  </div>
+                </div>
+              </div>
+
+              <div role="tabpanel" aria-labelledby="tab-empty" hidden="until-found">
+                <div class="fw-tabpanel-inner" style="display: flex; flex-direction: column; gap: 14px;">
+                  <div class="alert-banner warning"><span><strong>Unsaved changes:</strong> Publish updates to sync with Classroom.</span></div>
+                  <div class="empty-state">
+                    <div style="font-weight: 700; color: var(--title-color);">No matching records</div>
+                    <div class="demo-inline-meta">Adjust search criteria or create a new assignment.</div>
+                    <button type="button" class="btn btn-light">Reset Filters</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 5: MODALS & DRAWERS -->
+        <section class="demo-section-view" data-section="modals" hidden style="display: flex; flex-direction: column; gap: 20px;">
+          <div class="demo-grid-2">
+            <div class="card" style="display: flex; flex-direction: column; gap: 14px;">
+              <h2 class="card-title">Dialogs</h2>
+              <div class="demo-row-wrap">
+                <button type="button" class="btn btn-primary" id="btn-demo-settings-modal">Course Settings</button>
+                <button type="button" class="btn btn-light" id="btn-demo-neutral-modal">Neutral Modal</button>
+                <button type="button" class="btn btn-light" id="btn-demo-record-modal">Assignment Details</button>
+                <button type="button" class="btn btn-danger-light" id="btn-demo-confirm-modal">Delete Confirm</button>
+              </div>
+            </div>
+
+            <div class="card" style="display: flex; flex-direction: column; gap: 14px;">
+              <h2 class="card-title">Notifications</h2>
+              <div class="demo-row-wrap">
+                <button type="button" class="btn btn-primary" data-toast-demo="info">Info</button>
+                <button type="button" class="btn btn-light" data-toast-demo="success">Success</button>
+                <button type="button" class="btn btn-light" data-toast-demo="warning">Warning</button>
+                <button type="button" class="btn btn-danger-light" data-toast-demo="danger">Error</button>
+                <button type="button" class="btn" data-toast-demo="grape">Custom Accent</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="display: flex; flex-direction: column; gap: 14px;">
+            <h2 class="card-title">Reorderable Template Sections</h2>
+            <p class="demo-helper-text">Drag handles vertically or focus a handle and press <span class="kbd-hint">↑</span> / <span class="kbd-hint">↓</span>.</p>
+            <div class="fw-sortable-list" id="inline-sortable-list">
+              <div class="fw-sortable-item">
+                <button type="button" class="fw-drag-handle" aria-label="Reorder Learning Objective">⋮⋮</button>
+                <span class="demo-heading-text">Learning Objective</span>
+              </div>
+              <div class="fw-sortable-item">
+                <button type="button" class="fw-drag-handle" aria-label="Reorder Bell Ringer">⋮⋮</button>
+                <span class="demo-heading-text">Bell Ringer / Warm-Up</span>
+              </div>
+              <div class="fw-sortable-item">
+                <button type="button" class="fw-drag-handle" aria-label="Reorder Core Lab">⋮⋮</button>
+                <span class="demo-heading-text">Core Instruction &amp; Lab</span>
+              </div>
+              <div class="fw-sortable-item">
+                <button type="button" class="fw-drag-handle" aria-label="Reorder Exit Ticket">⋮⋮</button>
+                <span class="demo-heading-text">Assessment / Exit Ticket</span>
+                <span class="badge">Optional</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 6: THEME & DENSITY -->
+        <section class="demo-section-view" data-section="theme" hidden style="display: flex; flex-direction: column; gap: 20px;">
+          <div class="card" style="display: flex; flex-direction: column; gap: 18px;">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+              <h2 class="card-title">Color &amp; Density Calibration</h2>
+              <div class="segmented-control" role="group" aria-label="Interface density">
+                <button type="button" class="segmented-item active" data-density-btn="comfortable">Comfortable (14px)</button>
+                <button type="button" class="segmented-item" data-density-btn="compact">Compact (13px)</button>
+              </div>
+            </div>
+
+            <div class="fw-divider-label">Palette</div>
+            <div class="demo-row-wrap" id="theme-swatch-row"></div>
+
+            <div class="demo-row-wrap" style="gap: 16px;">
+              <label style="display: inline-flex; align-items: center; gap: 10px; font-weight: 600;">
+                <span>Custom Hex</span>
+                <input type="color" id="custom-hex-picker" value="#228be6" style="width: 44px; height: 34px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: transparent; cursor: pointer;">
+                <span class="mono" id="custom-hex-label">#228be6</span>
+              </label>
+              <div class="fw-theme-switch" style="width: 220px;" role="group" aria-label="Theme mode">
+                <button type="button" data-scheme="light" aria-pressed="false">Light</button>
+                <button type="button" data-scheme="dark" aria-pressed="false">Dark</button>
+                <button type="button" data-scheme="auto" aria-pressed="true">Auto</button>
+              </div>
+            </div>
+
+            <div class="fw-divider-label">Resolved Tokens</div>
+            <div class="demo-grid-metrics" id="token-inspector"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- FRAMELESS TINTED-BAND SETTINGS MODAL -->
+  <dialog id="settings-dialog" class="fw-dialog fw-dialog-lg" closedby="any" aria-labelledby="settings-dialog-title">
+    <h1 id="settings-dialog-title" class="fw-dialog-header">
+      <span id="settings-dialog-heading">Course Settings</span>
+    </h1>
+    <div class="fw-dialog-body">
+      <div class="demo-grid-2">
+        <div class="field-group">
+          <label class="field-label" for="modal-course-name">Display Name</label>
+          <input id="modal-course-name" type="text" class="input" value="Biology Honors">
+        </div>
+        <div class="field-group">
+          <span class="field-label">Course Color</span>
+          <div class="fw-swatch-row" id="modal-swatch-row" style="padding-top: 6px;"></div>
+        </div>
+      </div>
+
+      <div class="fw-divider-label">Preferences</div>
+      <div class="demo-grid-2">
+        <label class="fw-switch"><input type="checkbox" id="modal-opt-color" checked><span>Apply tinted chrome to modals &amp; topbar</span></label>
+        <label class="fw-switch"><input type="checkbox" id="modal-opt-gc" checked><span>Sync with Google Classroom</span></label>
+      </div>
+
+      <div class="fw-divider-label">Template Sections</div>
+      <div class="fw-sortable-list" id="modal-sortable-list">
+        <div class="fw-sortable-item">
+          <button type="button" class="fw-drag-handle" aria-label="Move Objective">⋮⋮</button>
+          <span class="demo-heading-text">Objective &amp; Standards</span>
+          <button type="button" class="btn-icon is-danger" data-remove-section aria-label="Remove section"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        </div>
+        <div class="fw-sortable-item">
+          <button type="button" class="fw-drag-handle" aria-label="Move Procedures">⋮⋮</button>
+          <span class="demo-heading-text">Instruction &amp; Procedures</span>
+          <button type="button" class="btn-icon is-danger" data-remove-section aria-label="Remove section"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        </div>
+        <div class="fw-sortable-item">
+          <button type="button" class="fw-drag-handle" aria-label="Move Homework">⋮⋮</button>
+          <span class="demo-heading-text">Practice / Homework</span>
+          <button type="button" class="btn-icon is-danger" data-remove-section aria-label="Remove section"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        </div>
+      </div>
+      <div>
+        <button type="button" class="btn btn-light" id="modal-add-section">+ Add Section</button>
+      </div>
+    </div>
+    <form method="dialog" class="fw-dialog-footer">
+      <button type="button" class="btn btn-light" id="modal-cancel-btn">Cancel</button>
+      <button type="button" class="btn btn-primary" id="modal-save-btn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        <span>Save Changes</span>
+      </button>
+    </form>
+  </dialog>
+
+  <!-- CENTERED RECORD DETAILS MODAL -->
+  <dialog id="record-modal" class="fw-dialog fw-dialog-sm" closedby="any" aria-labelledby="record-modal-title">
+    <h2 id="record-modal-title" class="fw-dialog-header">
+      <span id="record-modal-heading">Assignment Details</span>
+      <button type="button" class="btn-icon is-light" id="record-close-x" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </h2>
+    <div class="fw-dialog-body" id="record-modal-body"></div>
+    <div class="fw-dialog-footer">
+      <button type="button" class="btn btn-light" id="record-close-btn">Cancel</button>
+      <button type="button" class="btn btn-primary" id="record-save-btn">Save Changes</button>
+    </div>
+  </dialog>
+
+  <!-- NATIVE CONFIRMATION DIALOG -->
+  <dialog id="fw-confirm-dialog" class="fw-dialog fw-dialog-sm" closedby="any" aria-labelledby="fw-confirm-title">
+    <h2 id="fw-confirm-title" class="fw-dialog-header" data-role="title">Confirm Action</h2>
+    <div class="fw-dialog-body" data-role="message"></div>
+    <form method="dialog" class="fw-dialog-footer">
+      <button type="submit" class="btn btn-light" value="cancel" data-role="cancel">Cancel</button>
+      <button type="submit" class="btn btn-danger" value="confirm" data-role="confirm">Delete</button>
+    </form>
+  </dialog>
+
+  <!-- TOAST NOTIFICATION STACK -->
+  <div id="toast-stack" class="toast-stack" role="region" aria-label="Notifications" aria-live="polite"></div>
+
+  <!-- __FW_JS__ -->
+
+  <script>
+    (function () {
+      const COURSES = [
+        { id: 'bio', label: 'Biology', fullName: 'Biology Honors', color: 'blue', sections: ['1', '2'],
+          iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v6.5L4.8 18.6A2 2 0 0 0 6.5 21h11a2 2 0 0 0 1.7-2.4L14 9.5V3"/><path d="M7.5 15h9"/></svg>' },
+        { id: 'hist', label: 'History', fullName: 'World History', color: 'amber',
+          iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18"/><path d="M12 3a15 15 0 0 0 0 18"/></svg>' },
+        { id: 'alg', label: 'Algebra II', fullName: 'Algebra II', color: 'teal', sections: ['A', 'B'],
+          iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16"/><path d="M6 15l4-5 4 3 4-6"/></svg>' },
+        { id: 'lit', label: 'Literature', fullName: 'American Literature', color: 'grape',
+          iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v15a2 2 0 0 0-2-2H4a2 2 0 0 1-2-2Z"/><path d="M22 5a2 2 0 0 0-2-2h-6a2 2 0 0 0-2 2v15a2 2 0 0 1 2-2h6a2 2 0 0 0 2-2Z"/></svg>' },
+        { id: 'art', label: 'Art Studio', fullName: 'Studio Art (Semester 2)', color: 'pink', muted: true,
+          iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".7" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".7" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".7" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".7" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.7 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.7 1.7-1.7H16.5c3 0 5.5-2.5 5.5-5.5C22 6 17.5 2 12 2z"/></svg>' },
+        { id: 'all', label: 'Week View', fullName: 'Global Week View', color: 'neutral', neutral: true,
+          iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M9 4v16"/><path d="M15 4v16"/></svg>' }
+      ];
+
+      const SWATCH_KEYS = ['blue', 'indigo', 'violet', 'grape', 'pink', 'red', 'orange', 'amber', 'yellow', 'lime', 'green', 'teal', 'cyan', 'neutral'];
+
+      const INITIAL_ASSIGNMENTS = [
+        { id: 1, code: 'BIO-101', title: 'Cell Organelles Labeling', unit: 'Unit 2', unitColor: '#228be6', lesson: 'Plant vs Animal', points: 20, due: 'Today', status: 'published', rowStatus: '', note: 'Label mitochondria, Golgi apparatus, and chloroplast structures.' },
+        { id: 2, code: 'BIO-102', title: 'Osmosis Lab Report', unit: 'Unit 3', unitColor: '#12b886', lesson: 'Diffusion', points: 50, due: 'Tomorrow', status: 'scheduled', rowStatus: '', note: 'Include potato core mass change table and tonicity conclusion.' },
+        { id: 3, code: 'BIO-103', title: 'Chapter 4 Reading Check', unit: 'Unit 2', unitColor: '#228be6', lesson: 'Membrane Flow', points: 10, due: 'Fri', status: 'draft', rowStatus: 'warning', note: 'Five short-response questions covering passive transport.' },
+        { id: 4, code: 'BIO-104', title: 'Mitosis Microscope Sketch', unit: 'Unit 4', unitColor: '#be4bdb', lesson: 'Cell Division', points: 25, due: 'Mon', status: 'published', rowStatus: '', note: 'Sketch prophase, metaphase, anaphase, and telophase at 400x.' },
+        { id: 5, code: 'BIO-105', title: 'Photosynthesis Case Study', unit: 'Unit 5', unitColor: '#e67700', lesson: 'Light Reactions', points: 40, due: '+1 Wk', status: 'scheduled', rowStatus: '', note: 'Analyze pigment absorption curves and ATP yield.' },
+        { id: 6, code: 'BIO-106', title: 'Lab Safety Agreement', unit: 'Safety', unitColor: '#fa5252', lesson: 'Orientation', points: 5, due: 'Overdue', status: 'draft', rowStatus: 'danger', note: 'Requires parent/guardian signature before wet labs.' },
+        { id: 7, code: 'BIO-107', title: 'DNA Replication Quiz', unit: 'Unit 6', unitColor: '#4c6ef5', lesson: 'Base Pairing', points: 30, due: '+2 Wks', status: 'published', rowStatus: 'success', note: 'Covers helicase, polymerase, and leading/lagging strands.' },
+        { id: 8, code: 'BIO-108', title: 'Genetics Punnett Practice', unit: 'Unit 6', unitColor: '#4c6ef5', lesson: 'Mendel Ratios', points: 15, due: '+2 Wks', status: 'draft', rowStatus: '', note: 'Monohybrid and dihybrid cross worksheet.' },
+        { id: 9, code: 'BIO-109', title: 'Enzyme Catalysis Pre-Lab', unit: 'Unit 3', unitColor: '#12b886', lesson: 'Activation Energy', points: 15, due: 'Wed', status: 'published', rowStatus: '', note: 'Define substrate specificity and pH denaturation.' },
+        { id: 10, code: 'BIO-110', title: 'Cellular Respiration Chart', unit: 'Unit 5', unitColor: '#e67700', lesson: 'Glycolysis', points: 25, due: '+1 Wk', status: 'scheduled', rowStatus: '', note: 'Compare aerobic vs anaerobic ATP outputs.' },
+        { id: 11, code: 'BIO-111', title: 'Meiosis Comparison Sheet', unit: 'Unit 4', unitColor: '#be4bdb', lesson: 'Crossing Over', points: 20, due: '+2 Wks', status: 'draft', rowStatus: '', note: 'Venn diagram contrasting mitosis and meiosis II.' },
+        { id: 12, code: 'BIO-112', title: 'Unit 2 Summative Exam', unit: 'Unit 2', unitColor: '#228be6', lesson: 'Cell Review', points: 100, due: '+3 Wks', status: 'published', rowStatus: '', note: 'Study guide and practice quiz released in Classroom.' }
+      ];
+
+      const STUDENTS = [
+        { id: 's1', name: 'Jordan Brooks', grade: '10th', gpa: '3.82', avg: '91.4%', missing: 0, attendance: '98.5%', note: 'Consistent lab reports and peer tutoring leader.' },
+        { id: 's2', name: 'Maya Patel', grade: '10th', gpa: '3.45', avg: '86.2%', missing: 1, attendance: '95.1%', note: 'Absent Tuesday; make-up osmosis lab scheduled Thursday.' },
+        { id: 's3', name: 'Liam Carter', grade: '11th', gpa: '2.68', avg: '73.9%', missing: 3, attendance: '91.8%', note: 'Check-in scheduled regarding missing Lab Safety form.' },
+        { id: 's4', name: 'Hannah Kim', grade: '10th', gpa: '3.95', avg: '96.0%', missing: 0, attendance: '99.2%', note: 'Completed optional honors reading extension.' },
+        { id: 's5', name: 'Noah Morales', grade: '11th', gpa: '3.12', avg: '82.5%', missing: 1, attendance: '94.0%', note: 'Strong quiz improvement over last two units.' }
+      ];
+
+      const VIEW_META = {
+        assignments: { section: 'Planning', label: 'Assignments', hasSub: true },
+        dashboard: { section: 'Planning', label: 'Dashboard', hasSub: false },
+        workflows: { section: 'Planning', label: 'Standing & Setup', hasSub: false },
+        controls: { section: 'Interface', label: 'Forms & Controls', hasSub: false },
+        modals: { section: 'Interface', label: 'Modals & Toasts', hasSub: false },
+        theme: { section: 'Interface', label: 'Theme & Density', hasSub: false }
+      };
+
+      const STEP_COPY = [
+        '<strong>Step 1 — Roster:</strong> Verified 142 enrolled students across 6 exam sections.',
+        '<strong>Step 2 — Exam Schedule:</strong> Assign exam dates and morning/afternoon sessions before generating room rosters.',
+        '<strong>Step 3 — Proctor Rooms:</strong> Allocate classrooms, assign multiple proctors, and flag study hall conflicts.',
+        '<strong>Step 4 — Permission Slips:</strong> Dispatch parent e-signature emails and track signed returns.'
+      ];
+
+      let activeCourse = COURSES[0];
+      let assignments = INITIAL_ASSIGNMENTS.map(a => Object.assign({}, a));
+      let activeStatusFilter = 'all';
+      let activeView = 'assignments';
+      let sortState = { field: 'title', desc: false };
+      let currentPage = 1;
+      let pageSize = 5;
+      let selectedIds = new Set();
+      let expandedIds = new Set();
+      let rowMenuTargetId = null;
+      let recordTargetId = null;
+      let activeStudentId = STUDENTS[0].id;
+      let activeStep = 1;
+      let nextId = 13;
+      let modalAccent = 'blue';
+
+      const toasts = createToastManager(4200);
+      const confirmModal = createNativeDialogModal('fw-confirm-dialog');
+      const recordModalEl = document.getElementById('record-modal');
+      const themeCtrl = createThemeController({
+        storageKey: 'fw_preview_theme_v2',
+        defaultScheme: 'auto',
+        defaultAccent: 'blue',
+        defaultDensity: 'comfortable',
+        onChange: syncThemeUi
+      });
+
+      mountToastStack(document.getElementById('toast-stack'), toasts);
+      function showToast(opts) { toasts.push(opts); }
+
+      function flashSaveStatus(text) {
+        showToast({
+          title: 'Saved',
+          message: text || 'All changes saved.',
+          type: 'success',
+          durationMs: 2600
+        });
+      }
+
+      function syncThemeUi(state) {
+        document.querySelectorAll('[data-scheme]').forEach(btn => {
+          btn.setAttribute('aria-pressed', btn.dataset.scheme === state.scheme ? 'true' : 'false');
+        });
+        const densityLabel = document.getElementById('menu-density-label');
+        const quickBtn = document.getElementById('btn-density-quick');
+        if (densityLabel) densityLabel.textContent = state.density === 'compact' ? 'Compact' : 'Comfortable';
+        if (quickBtn) quickBtn.textContent = state.density === 'compact' ? 'Switch to Comfortable' : 'Switch to Compact';
+        document.querySelectorAll('[data-density-btn]').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.densityBtn === state.density);
+        });
+        const hexPicker = document.getElementById('custom-hex-picker');
+        const hexLabel = document.getElementById('custom-hex-label');
+        if (state.tokens && state.accent !== 'neutral' && hexPicker && hexLabel) {
+          hexPicker.value = state.tokens.baseHex;
+          hexLabel.textContent = state.tokens.baseHex;
+        } else if (hexLabel && state.accent === 'neutral') {
+          hexLabel.textContent = 'neutral';
+        }
+        renderTokenInspector(state);
+        renderSwatches();
+      }
+
+      function renderTokenInspector(state) {
+        const box = document.getElementById('token-inspector');
+        if (!box || !state || !state.tokens) return;
+        const t = state.tokens;
+        const pairs = [
+          ['--accent-base', t.baseHex], ['--accent-filled', t.accentHex],
+          ['--title-color', t.titleColor], ['--chrome-bg', t.chromeBg],
+          ['--chrome-border', t.chromeBorder], ['--muted-accent', t.mutedAccent],
+          ['--pill-bg', t.pillBg], ['--pill-text', t.pillText]
+        ];
+        box.innerHTML = pairs.map(([name, val]) => `
+          <div class="demo-token-chip">
+            <div style="min-width: 0;">
+              <div class="mono" style="font-size: 12px; font-weight: 700;">${name}</div>
+              <div class="demo-inline-meta mono truncate">${val}</div>
+            </div>
+            <div class="demo-token-swatch" style="background: ${val};"></div>
+          </div>`).join('');
+      }
+
+      function renderSwatches() {
+        const current = themeCtrl.getState().accent;
+        const row = document.getElementById('theme-swatch-row');
+        if (row) {
+          row.innerHTML = '';
+          SWATCH_KEYS.forEach(k => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'fw-swatch';
+            btn.title = k === 'neutral' ? 'Neutral Gray' : k.charAt(0).toUpperCase() + k.slice(1);
+            btn.setAttribute('aria-label', 'Set accent ' + btn.title);
+            btn.setAttribute('aria-pressed', current === k ? 'true' : 'false');
+            const bg = k === 'neutral' ? '#868e96' : OPEN_COLORS[k][6];
+            btn.innerHTML = `<span style="background:${bg};"></span>`;
+            btn.addEventListener('click', () => {
+              themeCtrl.setAccent(k);
+              showToast({ title: 'Accent Updated', message: `Applied ${btn.title} chrome tokens.`, type: 'info' });
+            });
+            row.appendChild(btn);
+          });
+        }
+        const mRow = document.getElementById('modal-swatch-row');
+        if (mRow) {
+          mRow.innerHTML = '';
+          ['blue', 'teal', 'grape', 'amber', 'pink', 'red', 'green', 'indigo', 'neutral'].forEach(k => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'fw-swatch';
+            btn.setAttribute('aria-label', 'Preview color ' + k);
+            btn.setAttribute('aria-pressed', modalAccent === k ? 'true' : 'false');
+            const bg = k === 'neutral' ? '#868e96' : OPEN_COLORS[k][6];
+            btn.innerHTML = `<span style="background:${bg};"></span>`;
+            btn.addEventListener('click', () => {
+              modalAccent = k;
+              applyAccentTheme(document.getElementById('settings-dialog'), k, themeCtrl.getState().isDark);
+              renderSwatches();
+            });
+            mRow.appendChild(btn);
+          });
+        }
+      }
+
+      function switchView(view) {
+        activeView = view;
+        document.querySelectorAll('.demo-section-view').forEach(sec => {
+          sec.hidden = sec.dataset.section !== view;
+        });
+        document.querySelectorAll('#sidebar-nav .sidebar-item').forEach(el => {
+          el.classList.toggle('active', el.dataset.view === view);
+        });
+        document.getElementById('app-sidebar').classList.remove('mobile-open');
+        document.getElementById('sidebar-backdrop').classList.remove('mobile-open');
+      }
+
+      function setStatusFilter(status) {
+        activeStatusFilter = status;
+        currentPage = 1;
+        document.querySelectorAll('#status-filter-control .segmented-item').forEach(b => {
+          const active = b.dataset.status === status;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+        document.querySelectorAll('#sidebar-status-subnav .sidebar-subitem').forEach(el => {
+          el.classList.toggle('active', el.dataset.subStatus === status);
+        });
+        renderAssignments();
+      }
+
+      function getFilteredAssignments() {
+        const q = String(document.getElementById('assign-search').value || '').trim().toLowerCase();
+        const list = assignments.filter(item => {
+          if (activeStatusFilter !== 'all' && item.status !== activeStatusFilter) return false;
+          if (!q) return true;
+          return `${item.code} ${item.title} ${item.unit} ${item.lesson} ${item.status} ${item.due}`.toLowerCase().includes(q);
+        });
+        list.sort((a, b) => {
+          const dir = sortState.desc ? -1 : 1;
+          const av = a[sortState.field];
+          const bv = b[sortState.field];
+          if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * dir;
+          return String(av).localeCompare(String(bv), undefined, { numeric: true }) * dir;
+        });
+        return list;
+      }
+
+      function syncBulkBar(visibleRows) {
+        const toolbar = document.getElementById('assign-toolbar');
+        const left = document.getElementById('toolbar-default-left');
+        const right = document.getElementById('toolbar-default-right');
+        const bar = document.getElementById('bulk-bar');
+        const count = selectedIds.size;
+        const hasSel = count > 0;
+        toolbar.classList.toggle('is-bulk', hasSel);
+        left.hidden = hasSel;
+        right.hidden = hasSel;
+        bar.hidden = !hasSel;
+        document.getElementById('bulk-count').textContent = `${count} selected`;
+        const allChk = document.getElementById('select-all-rows');
+        const visSelected = visibleRows.filter(r => selectedIds.has(r.id)).length;
+        allChk.checked = visibleRows.length > 0 && visSelected === visibleRows.length;
+        allChk.indeterminate = visSelected > 0 && visSelected < visibleRows.length;
+      }
+
+      function renderAssignments() {
+        const counts = {
+          all: assignments.length,
+          published: assignments.filter(a => a.status === 'published').length,
+          scheduled: assignments.filter(a => a.status === 'scheduled').length,
+          draft: assignments.filter(a => a.status === 'draft').length,
+          points: assignments.reduce((s, a) => s + Number(a.points || 0), 0)
+        };
+        ['all', 'published', 'scheduled', 'draft'].forEach(k => {
+          const el = document.getElementById('cnt-' + k);
+          if (el) el.textContent = counts[k];
+          const sub = document.getElementById('sub-cnt-' + k);
+          if (sub) sub.textContent = counts[k];
+        });
+        document.getElementById('nav-count-assignments').textContent = counts.all;
+        document.getElementById('metric-published').textContent = counts.published;
+        document.getElementById('metric-scheduled').textContent = counts.scheduled;
+        document.getElementById('metric-draft').textContent = counts.draft;
+        document.getElementById('metric-points').textContent = counts.points;
+
+        document.querySelectorAll('[data-sort-ind]').forEach(el => {
+          el.textContent = el.dataset.sortInd === sortState.field ? (sortState.desc ? '↓' : '↑') : '';
+        });
+
+        const filtered = getFilteredAssignments();
+        const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+        currentPage = Math.min(Math.max(1, currentPage), totalPages);
+        const start = (currentPage - 1) * pageSize;
+        const rows = filtered.slice(start, start + pageSize);
+
+        syncBulkBar(rows);
+
+        const tbody = document.getElementById('assignments-tbody');
+        if (rows.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding: 32px 20px; color: var(--text-muted);">No matching assignments found.</td></tr>`;
+        } else {
+          const statusColor = { published: '#12b886', scheduled: '#228be6', draft: '#868e96' };
+          const statusNext = { draft: 'Publish', published: 'Draft', scheduled: 'Publish' };
+          const statusLabel = { draft: 'Draft', published: 'Published', scheduled: 'Scheduled' };
+
+          tbody.innerHTML = rows.map(item => {
+            const isExpanded = expandedIds.has(item.id);
+            const isChecked = selectedIds.has(item.id);
+            return `
+              <tr data-row-id="${item.id}" data-row-clickable="true" data-status="${uiUtils.escapeHtml(item.rowStatus)}" data-active="${isChecked ? 'true' : 'false'}">
+                <td data-label="Select" data-no-row-click><input type="checkbox" class="fw-check" data-select-row="${item.id}" ${isChecked ? 'checked' : ''} aria-label="Select ${uiUtils.escapeHtml(item.title)}"></td>
+                <td data-label="Details" data-no-row-click>
+                  <button type="button" class="fw-row-expand-btn" data-toggle-expand="${item.id}" aria-expanded="${isExpanded}" aria-label="Toggle details for ${uiUtils.escapeHtml(item.title)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg></button>
+                </td>
+                <th>${uiUtils.escapeHtml(item.title)}</th>
+                <td data-label="Lesson">
+                  ${item.lesson ? `
+                    <div class="fw-split-pill" style="--split-accent:${uiUtils.escapeHtml(item.unitColor)};">
+                      <span class="fw-split-pill-part">${uiUtils.escapeHtml(item.unit)}</span>
+                      <span class="fw-split-pill-divider"></span>
+                      <button type="button" class="fw-split-pill-part" data-action="drawer" data-id="${item.id}">${uiUtils.escapeHtml(item.lesson)}</button>
+                      <span class="fw-split-pill-divider"></span>
+                      <button type="button" class="fw-split-pill-part is-detach" data-action="detach" data-id="${item.id}" aria-label="Detach lesson">&times;</button>
+                    </div>` : `<button type="button" class="btn btn-light" data-action="relink" data-id="${item.id}">+ Link</button>`}
+                </td>
+                <td data-label="Points">
+                  <button type="button" class="fw-inline-trigger tabular-nums" data-inline="points" data-id="${item.id}">${item.points} pts</button>
+                </td>
+                <td data-label="Due">
+                  <button type="button" class="fw-inline-trigger" data-inline="due" data-id="${item.id}">${uiUtils.escapeHtml(item.due)}</button>
+                </td>
+                <td data-label="Status">
+                  <div class="fw-split-pill" style="--split-accent:${statusColor[item.status]};">
+                    <span class="fw-split-pill-part">${statusLabel[item.status]}</span>
+                    <span class="fw-split-pill-divider"></span>
+                    <button type="button" class="fw-split-pill-part" data-action="cycle-status" data-id="${item.id}">${statusNext[item.status]}</button>
+                  </div>
+                </td>
+                <td data-label="Actions" style="text-align: right;">
+                  <button type="button" class="btn-icon" data-row-overflow="${item.id}" aria-label="More actions for ${uiUtils.escapeHtml(item.title)}">⋯</button>
+                </td>
+              </tr>
+              ${isExpanded ? `
+                <tr class="fw-expand-row">
+                  <td colspan="8">
+                    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+                      <div>
+                        <span class="mono" style="font-size:12px;color:var(--muted-accent);">${uiUtils.escapeHtml(item.code)}</span>
+                        <div style="margin-top:4px;font-size:var(--fs-sm);color:var(--text-secondary);">${uiUtils.escapeHtml(item.note)}</div>
+                        ${(() => {
+                          const hidden = (typeof assignRespCols !== 'undefined' && assignRespCols) ? assignRespCols.getHiddenColumns() : [];
+                          if (!hidden.length) return '';
+                          const parts = hidden.map(col => {
+                            if (col.key === 'lesson') return `<span class="fw-hidden-col-item"><strong>${uiUtils.escapeHtml(col.label)}:</strong> ${item.lesson ? `${uiUtils.escapeHtml(item.unit)} · ${uiUtils.escapeHtml(item.lesson)}` : '—'}</span>`;
+                            if (col.key === 'points') return `<span class="fw-hidden-col-item"><strong>${uiUtils.escapeHtml(col.label)}:</strong> ${item.points} pts</span>`;
+                            if (col.key === 'due') return `<span class="fw-hidden-col-item"><strong>${uiUtils.escapeHtml(col.label)}:</strong> ${uiUtils.escapeHtml(item.due)}</span>`;
+                            return '';
+                          }).filter(Boolean);
+                          return parts.length ? `<div class="fw-hidden-cols">${parts.join('')}</div>` : '';
+                        })()}
+                      </div>
+                      <button type="button" class="btn btn-light" data-action="drawer" data-id="${item.id}">Edit Details</button>
+                    </div>
+                  </td>
+                </tr>` : ''}`;
+          }).join('');
+        }
+
+        renderPagination(document.getElementById('assign-pagination'), {
+          total: filtered.length,
+          page: currentPage,
+          pageSize: pageSize
+        }, {
+          pageSizes: [5, 10, 25],
+          onPageChange: (p) => { currentPage = p; renderAssignments(); },
+          onPageSizeChange: (s) => { pageSize = s; currentPage = 1; renderAssignments(); }
+        });
+      }
+
+      function renderStandingSplit() {
+        const master = document.getElementById('split-master-list');
+        const detail = document.getElementById('split-detail-pane');
+        master.innerHTML = STUDENTS.map(st => `
+          <button type="button" class="fw-split-item${st.id === activeStudentId ? ' active' : ''}" role="option" aria-selected="${st.id === activeStudentId}" data-student-id="${st.id}">
+            <span style="font-weight:700;">${uiUtils.escapeHtml(st.name)}</span>
+            <span class="demo-inline-meta">${uiUtils.escapeHtml(st.grade)} &middot; ${uiUtils.escapeHtml(st.avg)}${st.missing > 0 ? ` &middot; ${st.missing} missing` : ''}</span>
+          </button>`).join('');
+        const s = STUDENTS.find(x => x.id === activeStudentId) || STUDENTS[0];
+        detail.innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+            <div>
+              <h3 style="margin:0;font-size:var(--fs-title);color:var(--title-color);">${uiUtils.escapeHtml(s.name)}</h3>
+              <div class="demo-inline-meta">${uiUtils.escapeHtml(s.grade)} Grade</div>
+            </div>
+            ${s.missing >= 3 ? '<span class="badge danger">Review Needed</span>' : (s.missing > 0 ? '<span class="badge warning">Follow-Up</span>' : '')}
+          </div>
+          <div class="demo-grid-kpis">
+            <div class="card-tinted"><div class="micro-label">Quarter Avg</div><div style="font-size:20px;font-weight:700;margin-top:4px;" class="tabular-nums">${uiUtils.escapeHtml(s.avg)}</div></div>
+            <div class="card-tinted"><div class="micro-label">Attendance</div><div style="font-size:20px;font-weight:700;margin-top:4px;" class="tabular-nums">${uiUtils.escapeHtml(s.attendance)}</div></div>
+            <div class="card-tinted"><div class="micro-label">GPA</div><div style="font-size:20px;font-weight:700;margin-top:4px;" class="tabular-nums">${uiUtils.escapeHtml(s.gpa)}</div></div>
+          </div>
+          <div class="fw-divider-label">Advisor Note</div>
+          <p class="demo-helper-text" style="margin-top:8px;">${uiUtils.escapeHtml(s.note)}</p>
+        `;
+      }
+
+      function renderStepper() {
+        document.querySelectorAll('#exam-stepper .fw-step').forEach((li, idx) => {
+          const btn = li.querySelector('.fw-step-btn');
+          const num = li.querySelector('.fw-step-num');
+          if (idx < activeStep) {
+            li.dataset.state = 'done';
+            btn.removeAttribute('aria-current');
+            btn.disabled = false;
+            num.textContent = '✓';
+          } else if (idx === activeStep) {
+            li.dataset.state = 'active';
+            btn.setAttribute('aria-current', 'step');
+            btn.disabled = false;
+            num.textContent = String(idx + 1);
+          } else if (idx === activeStep + 1) {
+            li.dataset.state = 'todo';
+            btn.removeAttribute('aria-current');
+            btn.disabled = false;
+            num.textContent = String(idx + 1);
+          } else {
+            li.dataset.state = 'locked';
+            btn.removeAttribute('aria-current');
+            btn.disabled = true;
+            num.textContent = String(idx + 1);
+          }
+        });
+        document.getElementById('step-content').innerHTML = STEP_COPY[activeStep];
+        document.getElementById('step-prev').disabled = activeStep === 0;
+        document.getElementById('step-next').disabled = activeStep === STEP_COPY.length - 1;
+      }
+
+      function openInlinePopover(trigger, item, field) {
+        const pop = document.getElementById('inline-edit-popover');
+        document.getElementById('inline-edit-title').textContent = field === 'points' ? 'Set Points' : 'Set Due Date';
+        const choices = field === 'points' ? [5, 10, 15, 20, 25, 40, 50, 100] : ['Today', 'Tomorrow', 'Fri', 'Mon', '+1 Wk', '+2 Wks'];
+        const chipsBox = document.getElementById('inline-edit-chips');
+        chipsBox.innerHTML = '';
+        choices.forEach(val => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'fw-quick-chip tabular-nums';
+          btn.setAttribute('data-active', String(item[field]) === String(val) ? 'true' : 'false');
+          btn.textContent = field === 'points' ? `${val} pts` : String(val);
+          btn.addEventListener('click', () => {
+            item[field] = val;
+            if (field === 'due' && val !== 'Overdue' && item.rowStatus === 'danger') item.rowStatus = '';
+            renderAssignments();
+            flashSaveStatus('Changes saved');
+            try { pop.hidePopover(); } catch (e) {}
+          });
+          chipsBox.appendChild(btn);
+        });
+        try { pop.showPopover({ source: trigger }); } catch (e) { pop.showPopover(); }
+        requestAnimationFrame(() => positionAnchoredPopover(trigger, pop, { align: 'start' }));
+      }
+
+      function openAssignmentModal(item) {
+        const target = item || assignments[0];
+        if (!target) return;
+        recordTargetId = target.id;
+        document.getElementById('record-modal-heading').textContent = target.title;
+        document.getElementById('record-modal-body').innerHTML = `
+          <div class="field-group">
+            <label class="field-label" for="rm-code">Record ID</label>
+            <div class="fw-copy-group">
+              <input id="rm-code" type="text" readonly value="${uiUtils.escapeHtml(target.code)}">
+              <button type="button" class="fw-copy-btn" data-copy-target="rm-code">Copy</button>
+            </div>
+          </div>
+          <div class="demo-grid-2">
+            <div class="field-group">
+              <label class="field-label" for="rm-points">Points</label>
+              <input id="rm-points" type="number" class="input tabular-nums" value="${target.points}">
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="rm-due">Due</label>
+              <input id="rm-due" type="text" class="input" value="${uiUtils.escapeHtml(target.due)}">
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="rm-note">Notes</label>
+            <textarea id="rm-note" class="input">${uiUtils.escapeHtml(target.note)}</textarea>
+          </div>`;
+        recordModalEl.showModal();
+      }
+
+      function openSettingsModal(forceNeutral) {
+        const dlg = document.getElementById('settings-dialog');
+        modalAccent = forceNeutral ? 'neutral' : themeCtrl.getState().accent;
+        applyAccentTheme(dlg, modalAccent, themeCtrl.getState().isDark);
+        document.getElementById('settings-dialog-heading').textContent = forceNeutral ? 'Global Templates (Neutral)' : `${activeCourse.fullName} Settings`;
+        document.getElementById('modal-course-name').value = forceNeutral ? 'Default Template' : activeCourse.fullName;
+        renderSwatches();
+        dlg.showModal();
+      }
+
+      // Wire navigation & chrome events
+      document.getElementById('sidebar-nav').addEventListener('click', e => {
+        const sub = e.target.closest('[data-sub-status]');
+        if (sub) {
+          switchView('assignments');
+          setStatusFilter(sub.dataset.subStatus);
+          return;
+        }
+        const btn = e.target.closest('[data-view]');
+        if (btn) switchView(btn.dataset.view);
+      });
+      document.querySelectorAll('[data-kpi-filter]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          setStatusFilter(btn.dataset.kpiFilter);
+          switchView('assignments');
+        });
+      });
+
+      document.getElementById('btn-collapse-sidebar').addEventListener('click', () => {
+        document.getElementById('app-sidebar').classList.toggle('collapsed');
+      });
+      document.getElementById('btn-mobile-menu').addEventListener('click', () => {
+        document.getElementById('app-sidebar').classList.add('mobile-open');
+        document.getElementById('sidebar-backdrop').classList.add('mobile-open');
+      });
+      document.getElementById('sidebar-backdrop').addEventListener('click', () => {
+        document.getElementById('app-sidebar').classList.remove('mobile-open');
+        document.getElementById('sidebar-backdrop').classList.remove('mobile-open');
+      });
+
+      document.querySelectorAll('[data-scheme]').forEach(btn => btn.addEventListener('click', () => themeCtrl.setScheme(btn.dataset.scheme)));
+      document.querySelectorAll('[data-density-btn]').forEach(btn => btn.addEventListener('click', () => themeCtrl.setDensity(btn.dataset.densityBtn)));
+      document.getElementById('btn-density-quick').addEventListener('click', () => {
+        try { document.getElementById('table-options-pop').hidePopover(); } catch (e) {}
+        themeCtrl.setDensity(themeCtrl.getState().density === 'compact' ? 'comfortable' : 'compact');
+      });
+      document.getElementById('menu-toggle-density').addEventListener('click', () => {
+        themeCtrl.setDensity(themeCtrl.getState().density === 'compact' ? 'comfortable' : 'compact');
+      });
+      document.getElementById('menu-open-settings').addEventListener('click', () => {
+        try { document.getElementById('profile-popover').hidePopover(); } catch (e) {}
+        openSettingsModal(false);
+      });
+      document.getElementById('menu-open-theme').addEventListener('click', () => {
+        try { document.getElementById('profile-popover').hidePopover(); } catch (e) {}
+        switchView('theme');
+      });
+      document.getElementById('menu-signout').addEventListener('click', () => {
+        try { document.getElementById('profile-popover').hidePopover(); } catch (e) {}
+        showToast({ title: 'Demo Mode', message: 'Sign-out is disabled in this standalone preview.', type: 'warning', icon: false });
+      });
+      document.getElementById('custom-hex-picker').addEventListener('input', e => themeCtrl.setAccent(e.target.value));
+
+      // Search, filter, sort, bulk actions
+      document.getElementById('assign-search').addEventListener('input', e => {
+        document.getElementById('assign-search-wrap').classList.toggle('is-open', Boolean(e.target.value));
+        currentPage = 1;
+        renderAssignments();
+      });
+      document.getElementById('status-filter-control').addEventListener('click', e => {
+        const btn = e.target.closest('[data-status]');
+        if (btn) setStatusFilter(btn.dataset.status);
+      });
+      document.querySelectorAll('.th-sort-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const field = btn.dataset.sort;
+          if (sortState.field === field) sortState.desc = !sortState.desc;
+          else sortState = { field: field, desc: false };
+          renderAssignments();
+        });
+      });
+
+      document.getElementById('select-all-rows').addEventListener('change', e => {
+        const filtered = getFilteredAssignments().slice((currentPage - 1) * pageSize, currentPage * pageSize);
+        filtered.forEach(r => e.target.checked ? selectedIds.add(r.id) : selectedIds.delete(r.id));
+        renderAssignments();
+      });
+      document.getElementById('bulk-clear').addEventListener('click', () => { selectedIds.clear(); renderAssignments(); });
+      document.getElementById('bulk-publish').addEventListener('click', () => {
+        assignments.forEach(a => { if (selectedIds.has(a.id)) a.status = 'published'; });
+        const n = selectedIds.size;
+        selectedIds.clear();
+        renderAssignments();
+        showToast({ title: 'Published', message: `${n} assignment(s) updated.`, type: 'success' });
+      });
+      document.getElementById('bulk-export').addEventListener('click', () => {
+        const picked = assignments.filter(a => selectedIds.has(a.id));
+        uiUtils.downloadCsv('selected-assignments.csv', ['Code', 'Title', 'Points', 'Due', 'Status'],
+          picked.map(r => [r.code, r.title, r.points, r.due, r.status]));
+        showToast({ title: 'CSV Exported', message: `Exported ${picked.length} selected row(s).`, type: 'success' });
+      });
+      document.getElementById('bulk-delete').addEventListener('click', async () => {
+        const n = selectedIds.size;
+        const ok = await confirmModal.confirm({
+          title: `Delete ${n} Assignment(s)?`,
+          message: 'Selected sample rows will be removed from the table.',
+          confirmLabel: 'Delete Selected',
+          danger: true
+        });
+        if (ok) {
+          assignments = assignments.filter(a => !selectedIds.has(a.id));
+          selectedIds.clear();
+          renderAssignments();
+          flashSaveStatus('Rows deleted');
+        }
+      });
+
+      let assignRespCols = null;
+      initClickableRows(document.getElementById('assignments-tbody'), {
+        onRowClick: (rowId) => {
+          const item = assignments.find(a => a.id === Number(rowId));
+          if (item) openAssignmentModal(item);
+        }
+      });
+
+      document.getElementById('assignments-tbody').addEventListener('change', e => {
+        const chk = e.target.closest('[data-select-row]');
+        if (!chk) return;
+        const id = Number(chk.dataset.selectRow);
+        if (chk.checked) selectedIds.add(id); else selectedIds.delete(id);
+        renderAssignments();
+      });
+
+      document.getElementById('assignments-tbody').addEventListener('click', e => {
+        const expandBtn = e.target.closest('[data-toggle-expand]');
+        if (expandBtn) {
+          const id = Number(expandBtn.dataset.toggleExpand);
+          if (expandedIds.has(id)) expandedIds.delete(id); else expandedIds.add(id);
+          renderAssignments();
+          return;
+        }
+        const ovBtn = e.target.closest('[data-row-overflow]');
+        if (ovBtn) {
+          rowMenuTargetId = Number(ovBtn.dataset.rowOverflow);
+          const pop = document.getElementById('row-actions-popover');
+          try { pop.showPopover({ source: ovBtn }); } catch (err) { pop.showPopover(); }
+          requestAnimationFrame(() => positionAnchoredPopover(ovBtn, pop, { align: 'end' }));
+          return;
+        }
+        const inlineBtn = e.target.closest('[data-inline]');
+        if (inlineBtn) {
+          const item = assignments.find(a => a.id === Number(inlineBtn.dataset.id));
+          if (item) openInlinePopover(inlineBtn, item, inlineBtn.dataset.inline);
+          return;
+        }
+        const actionBtn = e.target.closest('[data-action]');
+        if (!actionBtn) return;
+        const item = assignments.find(a => a.id === Number(actionBtn.dataset.id));
+        if (!item) return;
+        const act = actionBtn.dataset.action;
+        if (act === 'cycle-status') {
+          item.status = item.status === 'published' ? 'draft' : 'published';
+          if (item.status === 'published' && item.rowStatus === 'warning') item.rowStatus = '';
+          renderAssignments();
+          flashSaveStatus('Status updated');
+        } else if (act === 'detach') {
+          item.lesson = '';
+          renderAssignments();
+          showToast({ title: 'Lesson Detached', message: item.title, type: 'warning', icon: false });
+        } else if (act === 'relink') {
+          item.lesson = 'Review';
+          renderAssignments();
+          flashSaveStatus('Lesson linked');
+        } else if (act === 'drawer') {
+          openAssignmentModal(item);
+        }
+      });
+
+      document.getElementById('row-actions-popover').addEventListener('click', async e => {
+        const btn = e.target.closest('[data-row-menu]');
+        if (!btn) return;
+        const pop = document.getElementById('row-actions-popover');
+        try { pop.hidePopover(); } catch (err) {}
+        const item = assignments.find(a => a.id === rowMenuTargetId);
+        if (!item) return;
+        const act = btn.dataset.rowMenu;
+        if (act === 'drawer') openAssignmentModal(item);
+        else if (act === 'duplicate') {
+          const id = nextId++;
+          assignments.unshift(Object.assign({}, item, { id: id, code: `BIO-${100 + id}`, title: `${item.title} (Copy)`, status: 'draft' }));
+          renderAssignments();
+          flashSaveStatus('Duplicated');
+        } else if (act === 'copy-id') {
+          await copyToClipboard(item.code);
+          showToast({ title: 'Copied ID', message: item.code, type: 'success' });
+        } else if (act === 'delete') {
+          const ok = await confirmModal.confirm({
+            title: 'Delete Assignment?',
+            message: `Remove "${item.title}" from the schedule?`,
+            confirmLabel: 'Delete Item',
+            danger: true
+          });
+          if (ok) {
+            selectedIds.delete(item.id);
+            assignments = assignments.filter(a => a.id !== item.id);
+            renderAssignments();
+            flashSaveStatus('Item removed');
+          }
+        }
+      });
+
+      document.getElementById('btn-add-assignment').addEventListener('click', () => {
+        const id = nextId++;
+        assignments.unshift({
+          id: id, code: `BIO-${100 + id}`, title: `New Lab Activity #${id}`,
+          unit: 'Unit 7', unitColor: themeCtrl.getState().tokens ? themeCtrl.getState().tokens.baseHex : '#228be6',
+          lesson: 'Practice', points: 20, due: 'Fri', status: 'draft', rowStatus: '',
+          note: 'Added from workspace toolbar.'
+        });
+        currentPage = 1;
+        renderAssignments();
+        flashSaveStatus('Draft added');
+      });
+      document.getElementById('btn-export-csv').addEventListener('click', () => {
+        try { document.getElementById('table-options-pop').hidePopover(); } catch (e) {}
+        uiUtils.downloadCsv('assignments.csv', ['Code', 'Title', 'Unit', 'Points', 'Due', 'Status'],
+          getFilteredAssignments().map(r => [r.code, r.title, r.unit, r.points, r.due, r.status]));
+        showToast({ title: 'CSV Exported', message: 'Downloaded assignments.csv.', type: 'success' });
+      });
+
+      // Split pane & stepper events
+      document.getElementById('split-master-list').addEventListener('click', e => {
+        const btn = e.target.closest('[data-student-id]');
+        if (btn) { activeStudentId = btn.dataset.studentId; renderStandingSplit(); }
+      });
+      document.getElementById('exam-stepper').addEventListener('click', e => {
+        const li = e.target.closest('[data-step]');
+        if (!li || li.querySelector('button').disabled) return;
+        activeStep = Number(li.dataset.step);
+        renderStepper();
+      });
+      document.getElementById('step-prev').addEventListener('click', () => { if (activeStep > 0) { activeStep--; renderStepper(); } });
+      document.getElementById('step-next').addEventListener('click', () => { if (activeStep < STEP_COPY.length - 1) { activeStep++; renderStepper(); } });
+
+      // Copy buttons (delegated so drawer copy button works too)
+      document.addEventListener('click', e => {
+        const copyBtn = e.target.closest('[data-copy-target]');
+        if (!copyBtn) return;
+        const target = document.getElementById(copyBtn.dataset.copyTarget);
+        if (target) copyToClipboard(target.value || target.textContent, copyBtn);
+      });
+
+      // Drawer & modals
+      ['sidebar-open-settings', 'btn-table-settings', 'dash-open-settings', 'btn-demo-settings-modal'].forEach(id => {
+        document.getElementById(id).addEventListener('click', () => {
+          try { document.getElementById('table-options-pop').hidePopover(); } catch (e) {}
+          openSettingsModal(false);
+        });
+      });
+      ['sidebar-open-record-modal', 'btn-demo-record-modal'].forEach(id => {
+        document.getElementById(id).addEventListener('click', () => openAssignmentModal(assignments[0]));
+      });
+      document.getElementById('record-close-x').addEventListener('click', () => closeTopLayer(recordModalEl, 'cancel'));
+      document.getElementById('record-close-btn').addEventListener('click', () => closeTopLayer(recordModalEl, 'cancel'));
+      document.getElementById('record-save-btn').addEventListener('click', () => {
+        const item = assignments.find(a => a.id === recordTargetId);
+        if (item) {
+          item.points = Number(document.getElementById('rm-points').value) || item.points;
+          item.due = document.getElementById('rm-due').value || item.due;
+          item.note = document.getElementById('rm-note').value;
+          renderAssignments();
+          flashSaveStatus('Changes saved');
+        }
+        closeTopLayer(recordModalEl, 'save');
+      });
+
+      document.getElementById('btn-demo-neutral-modal').addEventListener('click', () => openSettingsModal(true));
+      document.getElementById('btn-demo-confirm-modal').addEventListener('click', async () => {
+        const ok = await confirmModal.confirm({
+          title: 'Archive All Drafts?',
+          message: 'Draft assignments will be moved to the archive.',
+          confirmLabel: 'Archive Drafts',
+          danger: true
+        });
+        showToast(ok ? { title: 'Archived', message: 'Draft items archived.', type: 'danger' } : { title: 'Cancelled', message: 'No changes made.', type: 'info' });
+      });
+      document.getElementById('modal-cancel-btn').addEventListener('click', () => closeTopLayer(document.getElementById('settings-dialog'), 'cancel'));
+      document.getElementById('modal-save-btn').addEventListener('click', () => {
+        if (modalAccent !== 'neutral') themeCtrl.setAccent(modalAccent);
+        closeTopLayer(document.getElementById('settings-dialog'), 'save');
+        showToast({ title: 'Settings Saved', message: 'Applied course preferences.', type: 'success' });
+      });
+      document.getElementById('modal-add-section').addEventListener('click', () => {
+        const list = document.getElementById('modal-sortable-list');
+        const row = document.createElement('div');
+        row.className = 'fw-sortable-item';
+        row.innerHTML = `<button type="button" class="fw-drag-handle" aria-label="Move section">⋮⋮</button>
+          <span class="demo-heading-text">Reflection / Notes</span>
+          <button type="button" class="btn-icon is-danger" data-remove-section aria-label="Remove section"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>`;
+        list.appendChild(row);
+      });
+      document.getElementById('modal-sortable-list').addEventListener('click', e => {
+        const rm = e.target.closest('[data-remove-section]');
+        if (rm) rm.closest('.fw-sortable-item').remove();
+      });
+
+      document.querySelectorAll('[data-toast-demo]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const presets = {
+            info: { title: 'Sync Complete', message: 'Pulled latest records.', type: 'info' },
+            success: { title: 'Saved Changes', message: 'Course settings updated.', type: 'success' },
+            warning: { title: 'Offline Mode', message: 'Edits are queued locally.', type: 'warning', icon: false },
+            danger: { title: 'Connection Lost', message: 'Retry in a moment.', type: 'danger' },
+            grape: { title: 'Unit Note Added', message: 'Tagged to Unit 4 Genetics.', type: 'info', color: '#be4bdb', icon: '✓' }
+          };
+          showToast(presets[btn.dataset.toastDemo]);
+        });
+      });
+
+      // Initialize ALL framework controllers
+      initBreadcrumbs(document);
+      syncBreadcrumbsFromSidebar(document.getElementById('sidebar-nav'), {
+        sectionPop: 'crumb-section-pop',
+        itemPop: 'crumb-view-pop',
+        subPop: 'crumb-sub-pop',
+        sectionLabel: 'crumb-section-label',
+        sectionIcon: 'crumb-section-icon',
+        itemLabel: 'crumb-view-label',
+        itemIcon: 'crumb-view-icon',
+        subLabel: 'crumb-sub-label',
+        subSep: 'crumb-sub-sep',
+        subWrap: 'crumb-sub-wrap'
+      });
+      initExpandingGroups(document);
+      initAccordions(document);
+      initTooltips(document);
+      initCollapsedSidebarTooltips();
+      initTabs(document);
+      initDialogLightDismiss(document);
+      initPopoverPositionFallbacks(document);
+      initPointerSortable(document.getElementById('inline-sortable-list'), {
+        onReorder: (from, to) => showToast({ title: 'Reordered', message: `Moved item from #${from + 1} to #${to + 1}.`, type: 'info' })
+      });
+      initPointerSortable(document.getElementById('modal-sortable-list'));
+      initCombobox(document.getElementById('proctor-combobox'), {
+        items: ['Mr. Davis', 'Ms. Rivera', 'Dr. Chen', 'Mrs. Patel', 'Mr. Brooks', 'Ms. Kim'],
+        initialValues: ['Ms. Rivera', 'Dr. Chen'],
+        placeholder: 'Search proctors...'
+      });
+      initDateQuickPicker(document.getElementById('exam-date-picker'));
+      initDropzone(document.getElementById('csv-dropzone'), {
+        listEl: document.getElementById('csv-file-list'),
+        onError: (msg) => showToast({ title: 'Upload Rejected', message: msg, type: 'danger' }),
+        onFiles: (files) => {
+          if (files.length) flashSaveStatus(`${files.length} file(s) staged`);
+        }
+      });
+      initSplitResizer(document.getElementById('standing-split-pane'), { minWidth: 220, maxWidth: 460, defaultWidth: 290 });
+
+      themeCtrl.apply();
+      initSidebarGroups(document.getElementById('sidebar-nav'), {
+        maxOpen: 2,
+        storageKey: 'fw_preview_nav_groups_v1',
+        inheritSectionAccent: true,
+        themeController: themeCtrl
+      });
+      renderAssignments();
+      assignRespCols = initResponsiveColumns(document.getElementById('assignments-table'), {
+        onChange: () => { if (expandedIds.size > 0) renderAssignments(); }
+      });
+      renderStandingSplit();
+      renderStepper();
+    })();
+  </script>
+</body>
+</html>

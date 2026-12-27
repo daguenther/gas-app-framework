@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>My GAS App</title>
+  <?!= includeHtml('gas/UiStyles'); ?>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="workspace-topbar">
+      <strong>My GAS App</strong>
+      <button type="button" class="btn btn-primary" id="add-btn">New Task</button>
+    </header>
+    <main class="workspace-body">
+      <div id="kpi-mount"></div>
+      <div id="table-mount" style="margin-top: 16px;"></div>
+    </main>
+  </div>
+
+  <dialog id="fw-confirm-dialog" class="fw-dialog fw-dialog-sm" closedby="any" aria-labelledby="fw-confirm-title">
+    <h2 id="fw-confirm-title" class="fw-dialog-header" data-role="title">Confirm Action</h2>
+    <div class="fw-dialog-body" data-role="message"></div>
+    <form method="dialog" class="fw-dialog-footer">
+      <button type="submit" class="btn btn-light" value="cancel" data-role="cancel">Cancel</button>
+      <button type="submit" class="btn btn-primary" value="confirm" data-role="confirm">Confirm</button>
+    </form>
+  </dialog>
+
+  <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+  <?!= includeHtml('gas/UiHelpers'); ?>
+  <!-- Optional: uncomment if using Alpine.js x-data directives -->
+  <!-- <?!= includeHtml('gas/VendorAlpine'); ?> -->
+  <script>
+    const toast = createToaster('#toast-stack');
+    const table = createDataTable('#table-mount', {
+      caption: 'Tasks',
+      rowKey: 'id',
+      rows: [],
+      columns: [
+        { key: 'id', label: 'ID', sortable: true },
+        { key: 'title', label: 'Title', sortable: true },
+        { key: 'status', label: 'Status', sortable: true }
+      ],
+      search: { placeholder: 'Search...' },
+      pagination: { pageSize: 25 }
+    });
+
+    async function refresh() {
+      const rows = await gasRpc('listTasks');
+      table.setRows(rows);
+      createKpiStrip('#kpi-mount', [
+        { label: 'Total Tasks', value: rows.length },
+        { label: 'Open', value: rows.filter(r => r.status === 'open').length }
+      ]);
+    }
+
+    const dlg = createFormDialog('task-dialog', {
+      title: 'New Task',
+      fields: [{ name: 'title', label: 'Title', required: true }],
+      onSave: async (values) => {
+        await gasRpc('addTask', values.title);
+        toast.success('Task added.', 'Saved');
+        await refresh();
+      }
+    });
+
+    document.getElementById('add-btn').addEventListener('click', () => dlg.open());
+    refresh().catch(err => toast.error(err.message, 'Load failed'));
+  </script>
+</body>
+</html>

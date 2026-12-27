@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>My Standalone Web App</title>
+  <!-- Standalone plain CSS — no Google Apps Script required -->
+  <link rel="stylesheet" href="../../web/ui-styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="workspace-topbar">
+      <strong>My Web App</strong>
+      <div style="display: flex; align-items: center; gap: 8px; margin-left: auto;">
+        <button type="button" class="btn btn-light" id="theme-btn">Toggle Theme</button>
+        <button type="button" class="btn btn-primary" id="add-btn">New Task</button>
+      </div>
+    </header>
+    <main class="workspace-body">
+      <div id="kpi-mount"></div>
+      <div id="table-mount" style="margin-top: 16px;"></div>
+    </main>
+  </div>
+
+  <dialog id="fw-confirm-dialog" class="fw-dialog fw-dialog-sm" closedby="any" aria-labelledby="fw-confirm-title">
+    <h2 id="fw-confirm-title" class="fw-dialog-header" data-role="title">Confirm Action</h2>
+    <div class="fw-dialog-body" data-role="message"></div>
+    <form method="dialog" class="fw-dialog-footer">
+      <button type="submit" class="btn btn-light" value="cancel" data-role="cancel">Cancel</button>
+      <button type="submit" class="btn btn-primary" value="confirm" data-role="confirm">Confirm</button>
+    </form>
+  </dialog>
+
+  <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+  <!-- Standalone plain JS — no Google Apps Script required -->
+  <script src="../../web/ui-helpers.js"></script>
+  <!-- Optional: uncomment if using Alpine.js x-data directives -->
+  <!-- <script src="../../web/alpine.min.js" defer></script> -->
+  <script>
+    const themeCtrl = createThemeController({ defaultScheme: 'auto', defaultAccent: 'blue' });
+    themeCtrl.apply();
+
+    const toast = createToaster('#toast-stack');
+    const tasks = [
+      { id: 'TSK-0001', title: 'Review starter layout', status: 'open' },
+      { id: 'TSK-0002', title: 'Connect your REST API', status: 'done' }
+    ];
+
+    const table = createDataTable('#table-mount', {
+      caption: 'Tasks',
+      rowKey: 'id',
+      rows: tasks,
+      columns: [
+        { key: 'id', label: 'ID', sortable: true },
+        { key: 'title', label: 'Title', sortable: true },
+        {
+          key: 'status',
+          label: 'Status',
+          renderHtml: (_row, v, { escapeHtml }) =>
+            v === 'done'
+              ? `<span class="badge success">${escapeHtml(v)}</span>`
+              : `<span class="badge warning">${escapeHtml(v)}</span>`
+        }
+      ],
+      filters: { key: 'status', tabs: ['all', 'open', 'done'] },
+      search: { placeholder: 'Search...' },
+      pagination: { pageSize: 25 }
+    });
+
+    function renderKpis() {
+      createKpiStrip('#kpi-mount', [
+        { label: 'Total Tasks', value: tasks.length },
+        { label: 'Open', value: tasks.filter(t => t.status === 'open').length, onClick: () => table.setFilter('open') },
+        { label: 'Done', value: tasks.filter(t => t.status === 'done').length, onClick: () => table.setFilter('done') }
+      ]);
+    }
+    renderKpis();
+
+    const dlg = createFormDialog('task-dialog', {
+      title: 'New Task',
+      fields: [
+        { name: 'title', label: 'Title', required: true },
+        { name: 'status', label: 'Status', type: 'select', options: ['open', 'done'], defaultValue: 'open' }
+      ],
+      onSave: (values) => {
+        const nextId = 'TSK-' + String(tasks.length + 1).padStart(4, '0');
+        tasks.push({ id: nextId, title: values.title.trim(), status: values.status || 'open' });
+        table.setRows(tasks);
+        renderKpis();
+        toast.success('Task added.', 'Saved');
+      }
+    });
+
+    document.getElementById('add-btn').addEventListener('click', () => dlg.open());
+    document.getElementById('theme-btn').addEventListener('click', () => {
+      const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      themeCtrl.setScheme(next);
+    });
+  </script>
+</body>
+</html>
