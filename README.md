@@ -15,6 +15,21 @@ This repository ships **zero third-party runtime code** (no vendored Alpine.js o
 
 ---
 
+## The Problem This Solves
+
+Building internal tools and data-heavy web apps on **Google Apps Script (GAS)** — or lightweight standalone HTML pages — usually forces an awkward choice between brittle DIY code and heavy frontend build pipelines:
+
+- **Google Sheets struggle as a multi-user app database:** Concurrent saves collide, slow reads/writes hold `ScriptLock` too long, there is no atomic snapshot swap or rollback, and partitioning by year/cohort/team gets messy.
+- **Apps Script storage limits bite early:** `ScriptProperties` limits each key to ~9 KB (with tight total quota), and `CacheService` limits each key to 100 KB and evicts unpredictably.
+- **`HtmlService` doesn't love heavy toolchains:** Setting up React, TypeScript, Vite, or Mantine just to get clean dark mode, modals, popovers, data tables, and toasts adds build complexity that many small teams and solo builders don't want to maintain.
+- **UI drift across GAS and non-GAS apps:** Maintaining separate styles/helpers for Apps Script tools and plain static/backend web apps doubles the work.
+
+`gas-app-framework` solves both halves with **one zero-dependency codebase**:
+1. **`DriveJsonEngine.js` (GAS)** turns Google Drive JSON files into a fast, partitioned, versioned document store with automatic gzip, L1 `ScriptCache` chunking, sharded `ScriptProperties` deltas (with overflow/quota fallback), brief manifest-swap locking, atomic sequences, and 3-way merge.
+2. **`ui-styles.css` + `ui-helpers.js` (GAS & Web)** deliver a cohesive, cascade-layered (`@layer`) design system and auto-bootstrapping UI builders that run straight in the browser with no bundler or framework lock-in.
+
+---
+
 ## Choose Your Setup
 
 | Capability | With Google Apps Script (`gas/`) | Without GAS — Standalone Web (`web/`) |
@@ -401,6 +416,16 @@ This project follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PA
   - `SHA256SUMS.txt` (integrity checksums)
 
 Pin a specific release tag (e.g. `v1.0.1`) when copying or vendoring into production apps so upgrades remain predictable.
+
+---
+
+## AI Usage Disclosure
+
+Portions of this framework's code, refactoring, documentation, tests, and packaging were **developed collaboratively with AI coding assistants**, directed, reviewed, and refined by the author against real-world Google Apps Script production workloads.
+
+- **No runtime AI:** The framework itself contains **zero AI/LLM integrations** and makes no external API calls. It is strictly deterministic CSS, browser JavaScript, and Google Apps Script storage/RPC helpers.
+- **Verification:** Core database, caching, locking, gzip, merge, and table logic are backed by 23 automated unit tests (`npm test`), a local service-call benchmark (`npm run bench`), build drift checks (`npm run build:check`), and GitHub Actions CI.
+- **Design discipline:** The [Practical UI Guardrails](#practical-ui-guardrails) section documents conventions intentionally added to prevent common templated / "AI-looking" UI patterns (such as echo badges, badge soup, and stacked toolbars).
 
 ---
 
