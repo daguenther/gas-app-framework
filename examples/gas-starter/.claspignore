@@ -5,4 +5,5 @@
 !gas/DriveJsonEngine.js
 !gas/UiStyles.html
 !gas/UiHelpers.html
-!gas/VendorAlpine.html
+# Uncomment if you ran `npm run fetch:alpine` to generate gas/VendorAlpine.html locally:
+# !gas/VendorAlpine.html

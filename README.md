@@ -1,6 +1,6 @@
 # gas-app-framework
 
-[![Version](https://img.shields.io/badge/version-1.0.0-blue)](https://github.com/daguenther/gas-app-framework/releases)
+[![Version](https://img.shields.io/badge/version-1.0.1-blue)](https://github.com/daguenther/gas-app-framework/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)](#)
 
@@ -8,8 +8,10 @@ A reusable, zero-dependency app framework for building fast, modern **Google App
 
 Both targets are built from a single source in `src/` so the design system, components, and helpers stay identical whether you run inside Apps Script `HtmlService` or on any static host / backend:
 
-- **`gas/` (With Google Apps Script):** Drop-in files for `clasp`-managed projects — includes `DriveJsonEngine.js` (partitioned Drive JSON database with `ScriptCache` L1, `ScriptProperties` deltas, gzip, atomic sequences, and 3-way merge), `UiStyles.html`, `UiHelpers.html`, and opt-in bundled `VendorAlpine.html`.
-- **`web/` (Without Google Apps Script):** Plain `ui-styles.css`, `ui-helpers.js`, and opt-in `alpine.min.js` — drop into any HTML page, static site, Flask/Django/Express/Rails app, or prototype with zero Apps Script dependencies.
+- **`gas/` (With Google Apps Script):** Drop-in files for `clasp`-managed projects — includes `DriveJsonEngine.js` (partitioned Drive JSON database with `ScriptCache` L1, `ScriptProperties` deltas, gzip, atomic sequences, and 3-way merge), `UiStyles.html`, and `UiHelpers.html`.
+- **`web/` (Without Google Apps Script):** Plain `ui-styles.css` and `ui-helpers.js` — drop into any HTML page, static site, Flask/Django/Express/Rails app, or prototype with zero Apps Script dependencies.
+
+This repository ships **zero third-party runtime code** (no vendored Alpine.js or Vue reactivity). If you want Alpine.js, see [Optional Alpine.js](#optional-alpinejs) below.
 
 ---
 
@@ -17,12 +19,12 @@ Both targets are built from a single source in `src/` so the design system, comp
 
 | Capability | With Google Apps Script (`gas/`) | Without GAS — Standalone Web (`web/`) |
 | --- | --- | --- |
-| **Files to copy** | `gas/DriveJsonEngine.js`, `gas/UiStyles.html`, `gas/UiHelpers.html`, optional `gas/VendorAlpine.html` | `web/ui-styles.css`, `web/ui-helpers.js`, optional `web/alpine.min.js` |
+| **Files to copy** | `gas/DriveJsonEngine.js`, `gas/UiStyles.html`, `gas/UiHelpers.html` | `web/ui-styles.css`, `web/ui-helpers.js` |
 | **How to include** | `<?!= includeHtml('gas/UiStyles'); ?>` & `<?!= includeHtml('gas/UiHelpers'); ?>` | `<link rel="stylesheet" href="web/ui-styles.css">` & `<script src="web/ui-helpers.js"></script>` |
 | **Design system (`@layer`, dark mode, accent theming, `<dialog>`, `[popover]`, toasts)** | Included | Included |
 | **Config-driven UI builders (`createDataTable`, `createKpiStrip`, `createFormDialog`, etc.)** | Included | Included |
 | **Client utilities (`createThemeController`, `createTableView`, `createPersistentCache`, `createSaveQueue`, `createCrossTabSync`, `createHashRouter`, `createVersionPoller`, `uiUtils`)** | Included | Included (pass any `fetchVersions` function to `createVersionPoller`) |
-| **Bundled Alpine.js v3.17.6 (optional)** | `gas/VendorAlpine.html` (chunked Base64, zero CDN) | `web/alpine.min.js` (plain JS, zero CDN) |
+| **Alpine.js (optional, not vendored)** | Run `npm run fetch:alpine` to generate local `gas/VendorAlpine.html` | Official CDN `<script defer>` tag or `npm run fetch:alpine` |
 | **Drive JSON Database (`DriveJsonEngine.js`)** | Included | Not applicable (GAS-only) |
 | **`gasRpc()` / `gasRpcWithRetry()` / `createRpcClient()`** | Included (`google.script.run` wrapper) | Unused (safely rejects if called without `google.script.run`) |
 
@@ -35,30 +37,28 @@ gas-app-framework/
 ├── src/                        # Single source of truth
 │   ├── DriveJsonEngine.js      # GAS JSON database engine
 │   ├── ui-styles.css           # Cascade-layered CSS design system
-│   ├── ui-helpers.js           # Client UI & RPC helpers (auto-bootstrapping)
-│   └── vendor/alpine.min.js    # Opt-in bundled Alpine.js v3.17.6
+│   └── ui-helpers.js           # Client UI & RPC helpers (auto-bootstrapping)
 ├── gas/                        # Build output: Google Apps Script / clasp target
 │   ├── DriveJsonEngine.js
 │   ├── UiStyles.html
-│   ├── UiHelpers.html
-│   └── VendorAlpine.html
+│   └── UiHelpers.html
 ├── web/                        # Build output: Standalone / non-GAS target
 │   ├── ui-styles.css
-│   ├── ui-helpers.js
-│   └── alpine.min.js
+│   └── ui-helpers.js
 ├── examples/
 │   ├── preview.html            # Zero-server interactive component preview
 │   ├── gas-starter/            # Minimal clasp starter (Code.gs, Index.html, appsscript.json)
 │   └── web-starter/            # Minimal standalone HTML starter
 ├── scripts/
-│   └── build.js                # Zero-dependency builder (supports --check)
+│   ├── build.js                # Zero-dependency builder (supports --check)
+│   └── fetch-alpine.js         # Opt-in Alpine.js downloader (writes gitignored local files)
 ├── test/
 │   ├── TestFrameworkEngine.js  # 23 unit tests (DriveJsonEngine + createTableView)
 │   └── BenchFrameworkEngine.js # Service-call & latency benchmark
-├── VERSION                     # Semantic version string (1.0.0)
+├── VERSION                     # Semantic version string (1.0.1)
 ├── CHANGELOG.md                # Release history
 ├── LICENSE                     # MIT License
-└── THIRD_PARTY_NOTICES.md      # Alpine.js & Vue reactivity MIT notices
+└── THIRD_PARTY_NOTICES.md      # Zero-vendored-code statement + optional Alpine/Vue license links
 ```
 
 ---
@@ -66,7 +66,7 @@ gas-app-framework/
 ## Quick Start A: With Google Apps Script (`gas/`)
 
 ### 1. Grab the GAS files
-Download `gas-app-framework-gas-v1.0.0.zip` from the [Releases](https://github.com/daguenther/gas-app-framework/releases) page (or copy the `gas/` directory from this repo) into your `clasp` project.
+Download `gas-app-framework-gas-v1.0.1.zip` from the [Releases](https://github.com/daguenther/gas-app-framework/releases) page (or copy the `gas/` directory from this repo) into your `clasp` project.
 
 If you use `.claspignore`, allowlist the files you deploy:
 
@@ -78,10 +78,11 @@ If you use `.claspignore`, allowlist the files you deploy:
 !gas/DriveJsonEngine.js
 !gas/UiStyles.html
 !gas/UiHelpers.html
-!gas/VendorAlpine.html
+# Uncomment if you ran `npm run fetch:alpine` locally:
+# !gas/VendorAlpine.html
 ```
 
-> **Tip:** Omit `gas/VendorAlpine.html` if you are building a pure vanilla-JS app without Alpine.js `x-data` reactivity.
+> **Tip:** You don't need Alpine.js at all for vanilla-JS apps. If you want it inside GAS `HtmlService`, run `npm run fetch:alpine` to download it directly from jsDelivr into gitignored `gas/VendorAlpine.html`.
 
 ### 2. Backend (`Code.gs`)
 
@@ -139,7 +140,7 @@ function listTasks() {
   <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
   <?!= includeHtml('gas/UiHelpers'); ?>
-  <!-- Optional: uncomment for Alpine.js v3.17.6 -->
+  <!-- Optional: run `npm run fetch:alpine` to generate gas/VendorAlpine.html locally -->
   <!-- <?!= includeHtml('gas/VendorAlpine'); ?> -->
   <script>
     const toast = createToaster('#toast-stack');
@@ -173,7 +174,7 @@ See the complete starter in [`examples/gas-starter/`](examples/gas-starter/).
 ## Quick Start B: Without Google Apps Script (`web/`)
 
 ### 1. Grab the standalone web files
-Download `gas-app-framework-web-v1.0.0.zip` from the [Releases](https://github.com/daguenther/gas-app-framework/releases) page (or copy the `web/` directory) into your static assets folder.
+Download `gas-app-framework-web-v1.0.1.zip` from the [Releases](https://github.com/daguenther/gas-app-framework/releases) page (or copy the `web/` directory) into your static assets folder.
 
 ### 2. Drop into any HTML page
 
@@ -204,8 +205,8 @@ Download `gas-app-framework-web-v1.0.0.zip` from the [Releases](https://github.c
   <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
   <script src="web/ui-helpers.js"></script>
-  <!-- Optional: uncomment for Alpine.js v3.17.6 -->
-  <!-- <script src="web/alpine.min.js" defer></script> -->
+  <!-- Optional: Alpine.js from official CDN (or run `npm run fetch:alpine` for local web/alpine.min.js) -->
+  <!-- <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script> -->
   <script>
     const theme = createThemeController({ defaultScheme: 'auto', defaultAccent: 'blue' });
     theme.apply();
@@ -351,15 +352,24 @@ const openTasks = tasks.query({ where: { status: 'open' }, sortBy: 'priority', l
 
 ---
 
-## Optional Alpine.js v3.17.6
+## Optional Alpine.js
 
-Alpine.js is **completely optional**. Every framework helper and builder runs natively in vanilla JS.
+Alpine.js is **completely optional** and is **not vendored or redistributed** in this repository (which also keeps `@vue/shared` and `@vue/reactivity` out of the repo). Every framework helper and builder runs natively in vanilla JS.
 
-When you want declarative `x-data` reactivity with **zero external CDN dependencies**:
-- **GAS:** `<?!= includeHtml('gas/VendorAlpine'); ?>`
-- **Web:** `<script src="web/alpine.min.js" defer></script>`
+If you want declarative `x-data` reactivity:
+- **Web (official CDN):**
+  ```html
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  ```
+  *(For production, pin an exact version such as `@3.17.5` — see the [Alpine.js installation guide](https://alpinejs.dev/essentials/installation).)*
+- **GAS `HtmlService` or offline Web (fetch locally from jsDelivr):**
+  ```bash
+  npm run fetch:alpine              # Fetches alpinejs@3.x.x
+  node scripts/fetch-alpine.js 3.17.5  # Or pin an exact version
+  ```
+  This downloads Alpine.js directly from jsDelivr into gitignored `web/alpine.min.js` and chunked-Base64 `gas/VendorAlpine.html`.
 
-Alpine.js bundles `@vue/shared` and `@vue/reactivity` — all MIT licensed. See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for full attribution.
+See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for license details and links.
 
 ---
 
@@ -372,6 +382,7 @@ Open [`examples/preview.html`](examples/preview.html) directly in any browser �
 ```bash
 npm run build        # Rebuild gas/, web/, and examples/preview.html from src/
 npm run build:check  # Verify gas/, web/, and examples/preview.html match src/
+npm run fetch:alpine # Opt-in: download Alpine.js from jsDelivr (gitignored)
 npm test             # Run 23 unit tests (DriveJsonEngine + createTableView)
 npm run bench        # Run local mock service-call benchmark
 npm run check        # Run build drift check + unit tests
@@ -382,17 +393,17 @@ npm run check        # Run build drift check + unit tests
 ## Versioning & Releases
 
 This project follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`):
-- Current version lives in [`VERSION`](VERSION) and [`package.json`](package.json) (`1.0.0`).
+- Current version lives in [`VERSION`](VERSION) and [`package.json`](package.json) (`1.0.1`).
 - Changes are tracked in [`CHANGELOG.md`](CHANGELOG.md).
 - Each release publishes a Git tag (`vX.Y.Z`) and a [GitHub Release](https://github.com/daguenther/gas-app-framework/releases) with two ready-to-drop-in archives:
   - `gas-app-framework-gas-vX.Y.Z.zip` (for Google Apps Script / `clasp`)
   - `gas-app-framework-web-vX.Y.Z.zip` (for standalone non-GAS web apps)
   - `SHA256SUMS.txt` (integrity checksums)
 
-Pin a specific release tag (e.g. `v1.0.0`) when copying or vendoring into production apps so upgrades remain predictable.
+Pin a specific release tag (e.g. `v1.0.1`) when copying or vendoring into production apps so upgrades remain predictable.
 
 ---
 
 ## License
 
-MIT License — see [`LICENSE`](LICENSE). Third-party bundled notices (optional Alpine.js v3.17.6 and Vue 3 reactivity) are documented in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+MIT License — see [`LICENSE`](LICENSE). As of `v1.0.1`, this repository ships zero third-party runtime code; see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for optional Alpine.js / Vue 3 license details and historical `v1.0.0` notices.

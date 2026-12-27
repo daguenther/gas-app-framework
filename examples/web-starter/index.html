@@ -36,8 +36,8 @@
 
   <!-- Standalone plain JS — no Google Apps Script required -->
   <script src="../../web/ui-helpers.js"></script>
-  <!-- Optional: uncomment if using Alpine.js x-data directives -->
-  <!-- <script src="../../web/alpine.min.js" defer></script> -->
+  <!-- Optional: Alpine.js from official CDN (or run `npm run fetch:alpine` for local web/alpine.min.js) -->
+  <!-- <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script> -->
   <script>
     const themeCtrl = createThemeController({ defaultScheme: 'auto', defaultAccent: 'blue' });
     themeCtrl.apply();

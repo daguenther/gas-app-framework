@@ -4,6 +4,13 @@ All notable changes to `gas-app-framework` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-12-26
+
+### Changed
+- **Removed all vendored third-party runtime code** (`src/vendor/alpine.min.js`, `gas/VendorAlpine.html`, and `web/alpine.min.js`). Removing Alpine.js also removes the `@vue/shared` and `@vue/reactivity` code that Alpine bundles — the repository and release archives now ship 100% first-party code.
+- **Added opt-in `scripts/fetch-alpine.js` (`npm run fetch:alpine`)** so developers who want Alpine.js locally (for offline web apps or GAS `HtmlService`) can download it directly from the official jsDelivr release into gitignored `web/alpine.min.js` and `gas/VendorAlpine.html`.
+- Updated `README.md`, starters, `.gitignore`, `.claspignore`, `scripts/build.js`, and `THIRD_PARTY_NOTICES.md` to reflect CDN and `fetch:alpine` opt-in setup.
+
 ## [1.0.0] - 2026-12-26
 
 ### Added
@@ -25,5 +32,5 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Config-driven builders (`createDataTable`, `createKpiStrip`, `createProgressList`, `createAccordion`, `createStepper`, `createSplitPane`, `openQuickEditPopover`, `openActionMenu`, `createFormDialog`, `createToaster`).
   - Client utilities (`createThemeController`, `createTableView`, `createPersistentCache`, `createSaveQueue`, `createCrossTabSync`, `createHashRouter`, `createVersionPoller`, `uiUtils`).
   - GAS RPC helpers (`gasRpc`, `gasRpcWithRetry`, `createRpcClient`) with concurrency throttling and jittered retries.
-- **Opt-in bundled Alpine.js v3.17.6** (`gas/VendorAlpine.html` and `web/alpine.min.js`) with MIT notices in `THIRD_PARTY_NOTICES.md`.
+- **Opt-in bundled Alpine.js v3.17.6** (`gas/VendorAlpine.html` and `web/alpine.min.js`) with MIT notices in `THIRD_PARTY_NOTICES.md`. (Removed from the repo in `v1.0.1` in favor of CDN / `npm run fetch:alpine`.)
 - **Interactive Preview (`examples/preview.html`)**, copy-paste starters (`examples/gas-starter/`, `examples/web-starter/`), unit tests (`test/TestFrameworkEngine.js`, 23 tests), and service-call benchmark (`test/BenchFrameworkEngine.js`).

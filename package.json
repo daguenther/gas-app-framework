@@ -1,7 +1,7 @@
 {
   "name": "gas-app-framework",
-  "version": "1.0.0",
-  "description": "Zero-dependency, dual-target app framework for Google Apps Script (DriveJsonEngine + HtmlService UI) and standalone plain web apps (CSS + JS + optional Alpine.js).",
+  "version": "1.0.1",
+  "description": "Zero-dependency, dual-target app framework for Google Apps Script (DriveJsonEngine + HtmlService UI) and standalone plain web apps (CSS + JS) with zero vendored third-party code.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -26,6 +26,7 @@
   "scripts": {
     "build": "node scripts/build.js",
     "build:check": "node scripts/build.js --check",
+    "fetch:alpine": "node scripts/fetch-alpine.js",
     "test": "node test/TestFrameworkEngine.js",
     "bench": "node test/BenchFrameworkEngine.js",
     "check": "node scripts/build.js --check && node test/TestFrameworkEngine.js"

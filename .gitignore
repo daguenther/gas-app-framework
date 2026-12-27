@@ -6,3 +6,6 @@ Thumbs.db
 *.tar.gz
 .clasp.json
 release/
+# Opt-in locally fetched Alpine.js (downloaded via `npm run fetch:alpine`)
+web/alpine.min.js
+gas/VendorAlpine.html
