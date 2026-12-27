@@ -421,7 +421,7 @@ Pin a specific release tag (e.g. `v1.0.1`) when copying or vendoring into produc
 
 ## AI Usage Disclosure
 
-Portions of this framework's code, refactoring, documentation, tests, and packaging were **developed collaboratively with AI coding assistants**, directed, reviewed, and refined by the author against real-world Google Apps Script production workloads.
+The code, refactoring, documentation, tests, and packaging in this repository were **generated with AI coding assistants** under the author's direction, requirements, and testing against real-world Google Apps Script workloads.
 
 - **No runtime AI:** The framework itself contains **zero AI/LLM integrations** and makes no external API calls. It is strictly deterministic CSS, browser JavaScript, and Google Apps Script storage/RPC helpers.
 - **Verification:** Core database, caching, locking, gzip, merge, and table logic are backed by 23 automated unit tests (`npm test`), a local service-call benchmark (`npm run bench`), build drift checks (`npm run build:check`), and GitHub Actions CI.
