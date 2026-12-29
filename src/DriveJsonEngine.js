@@ -1,6 +1,7 @@
 /**
  * ==============================================================================
  * DriveJsonEngine.js — Reusable Google Apps Script JSON Database Engine
+ * Version: 2.0.1 (see VERSION & CHANGELOG.md)
  * ==============================================================================
  *
  * A zero-dependency, multi-partition JSON document store for Google Apps Script
@@ -591,7 +592,7 @@ var DriveJsonEngine = (typeof DriveJsonEngine !== 'undefined' && DriveJsonEngine
           state[table] = [];
           clonedTables[table] = true;
         }
-        let arr = ensureTableCloned(table);
+        const arr = ensureTableCloned(table);
         arr.push(op.record);
         const maxEntries = Number(op.maxEntries) || 5000;
         if (arr.length > maxEntries) {
@@ -1419,7 +1420,7 @@ var DriveJsonEngine = (typeof DriveJsonEngine !== 'undefined' && DriveJsonEngine
       if (partReg.manifestFileId) {
         try {
           const f = DriveApp.getFileById(partReg.manifestFileId);
-          if (f) manifestFile = f;
+          if (f && (!f.isTrashed || !f.isTrashed())) manifestFile = f;
         } catch (e) {
           manifestFile = null;
         }
@@ -1488,7 +1489,7 @@ var DriveJsonEngine = (typeof DriveJsonEngine !== 'undefined' && DriveJsonEngine
       if (partReg.manifestFileId) {
         try {
           const f = DriveApp.getFileById(partReg.manifestFileId);
-          if (f) {
+          if (f && (!f.isTrashed || !f.isTrashed())) {
             f.setContent(serialized);
             manifestFile = f;
           }
@@ -1710,7 +1711,7 @@ var DriveJsonEngine = (typeof DriveJsonEngine !== 'undefined' && DriveJsonEngine
         if (entry.expiresAtMs && Date.now() > Number(entry.expiresAtMs)) return null;
 
         const file = DriveApp.getFileById(entry.fileId);
-        if (!file) return null;
+        if (!file || (file.isTrashed && file.isTrashed())) return null;
         const parsed = parseJsonSafe_(readDriveFileTextSafe_(file, entry), null);
         if (!parsed || parsed.payload === undefined) return null;
         if (parsed.expiresAtMs && Date.now() > Number(parsed.expiresAtMs)) return null;
@@ -2039,7 +2040,7 @@ var DriveJsonEngine = (typeof DriveJsonEngine !== 'undefined' && DriveJsonEngine
 
       if (conflictErrMsg) {
         try {
-          if (createdFile) createdFile.setTrashed(true);
+          if (createdFile && (!createdFile.isTrashed || !createdFile.isTrashed())) createdFile.setTrashed(true);
         } catch (e) {}
         const err = new Error(conflictErrMsg);
         err.code = 'CONFLICT';
@@ -2061,7 +2062,7 @@ var DriveJsonEngine = (typeof DriveJsonEngine !== 'undefined' && DriveJsonEngine
         if (!old || !old.fileId || old.fileId === newFileId) return;
         try {
           const f = DriveApp.getFileById(old.fileId);
-          if (f) f.setTrashed(true);
+          if (f && (!f.isTrashed || !f.isTrashed())) f.setTrashed(true);
         } catch (e) {}
       });
 
@@ -2219,7 +2220,7 @@ var DriveJsonEngine = (typeof DriveJsonEngine !== 'undefined' && DriveJsonEngine
         if (entry && entry.fileId) {
           try {
             const file = DriveApp.getFileById(entry.fileId);
-            if (file) {
+            if (file && (!file.isTrashed || !file.isTrashed())) {
               const raw = readDriveFileTextSafe_(file, entry);
               const parsed = parseJsonSafe_(raw, null);
               if (parsed !== null) {
@@ -3573,6 +3574,7 @@ var DriveJsonEngine = (typeof DriveJsonEngine !== 'undefined' && DriveJsonEngine
     });
   }
 
+  ns.VERSION = '2.0.1';
   ns.create = create;
   ns.threeWayMerge = threeWayMerge_;
   ns.toClientJson = toClientJson_;

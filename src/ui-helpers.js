@@ -1,8 +1,13 @@
   /**
    * ==========================================================================
    * GAS App Framework — Client-Side UI & RPC Helpers (Alpine & Vanilla compatible)
+   * Version: 2.0.1 (see framework/VERSION & framework/CHANGELOG.md)
    * ==========================================================================
    */
+
+  const FW_VERSION = '2.0.1';
+  if (typeof globalThis !== 'undefined') globalThis.FW_VERSION = FW_VERSION;
+  if (typeof window !== 'undefined') window.FW_VERSION = FW_VERSION;
 
   /**
    * Parses JSON-string RPC payloads (L6 transport optimization) transparently.
@@ -19,7 +24,23 @@
 
   const _gasRpcMaxConcurrent = 3;
   let _gasRpcActiveCount = 0;
+  const _gasRpcActiveByName = {};
   const _gasRpcWaitQueue = [];
+
+  function _emitGasRpcActivity() {
+    if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function' || typeof CustomEvent !== 'function') return;
+    try {
+      const names = Object.keys(_gasRpcActiveByName).filter(k => _gasRpcActiveByName[k] > 0);
+      window.dispatchEvent(new CustomEvent('fw:rpc-activity', {
+        detail: {
+          activeCount: _gasRpcActiveCount,
+          queuedCount: _gasRpcWaitQueue.length,
+          activeByName: Object.assign({}, _gasRpcActiveByName),
+          activeFns: names
+        }
+      }));
+    } catch (e) {}
+  }
 
   function _drainGasRpcQueue() {
     while (_gasRpcActiveCount < _gasRpcMaxConcurrent && _gasRpcWaitQueue.length > 0) {
@@ -52,8 +73,13 @@
           return;
         }
         _gasRpcActiveCount++;
+        _gasRpcActiveByName[fnName] = (_gasRpcActiveByName[fnName] || 0) + 1;
+        _emitGasRpcActivity();
         const release = () => {
           _gasRpcActiveCount = Math.max(0, _gasRpcActiveCount - 1);
+          if (_gasRpcActiveByName[fnName] > 1) _gasRpcActiveByName[fnName]--;
+          else delete _gasRpcActiveByName[fnName];
+          _emitGasRpcActivity();
           _drainGasRpcQueue();
         };
         const runner = google.script.run
@@ -166,11 +192,16 @@
   }
 
   /**
-   * Custom auto-hide overlay scrollbar component for Alpine.js (`x-data="overlayScrollbar(8)"`).
-   * Requires `x-ref="scroller"` on the scrollable container.
+   * Auto-hide overlay scrollbar component for Alpine.js (`x-data="overlayScrollbar(8)"`).
+   * Keeps table rows and sidebar items extending edge-to-edge while floating a
+   * fade-in/fade-out pill thumb in the pane's reserved right-padding lane (no blank
+   * native gutter strip). Automatically falls back to the native scrollbar if no
+   * `.overlay-scroll-track` / `.overlay-scrollbar-track` element is present, and
+   * clears hover/visibility cleanly on pointerleave, window blur, tab hide, or idle.
    */
   function overlayScrollbar(trackOffset) {
-    const offset = (trackOffset !== undefined) ? Number(trackOffset) : 40;
+    const hasExplicitOffset = trackOffset !== undefined && trackOffset !== null;
+    const explicitOffset = hasExplicitOffset ? Number(trackOffset) : null;
     return {
       visible: false,
       hovering: false,
@@ -178,86 +209,291 @@
       thumbHeight: 0,
       dragging: false,
       _hideTimer: null,
+      _ro: null,
+      _rootEl: null,
+      _scrollEl: null,
+      _trackEl: null,
       _dragStartY: 0,
       _dragStartScrollTop: 0,
+      _topInset: 4,
+      _bottomInset: 4,
+      _cleanups: null,
+      _thumbRaf: null,
       init() {
+        this._cleanups = [];
         this.$nextTick(() => {
-          this.updateThumb();
-          const el = this.$refs.scroller;
-          if (el && typeof ResizeObserver !== 'undefined') {
-            const ro = new ResizeObserver(() => this.updateThumb());
-            ro.observe(el);
-            if (el.firstElementChild) ro.observe(el.firstElementChild);
+          const rootEl = this.$el;
+          const refEl = this.$refs && this.$refs.scroller;
+          if (!rootEl || !refEl) return;
+          this._rootEl = rootEl;
+
+          const trackEl = rootEl.querySelector(':scope > .overlay-scroll-track, :scope > .overlay-scrollbar-track');
+          this._trackEl = trackEl || null;
+
+          // Support both .table-scroll-wrap > .table-scroll and scrolling .table-wrap wrappers
+          const rootOv = typeof getComputedStyle === 'function' ? getComputedStyle(rootEl).overflowY : '';
+          const refOv = typeof getComputedStyle === 'function' ? getComputedStyle(refEl).overflowY : '';
+          const scrollEl = (rootEl !== refEl && (rootOv === 'auto' || rootOv === 'scroll') && refOv !== 'auto' && refOv !== 'scroll')
+            ? rootEl
+            : refEl;
+          this._scrollEl = scrollEl;
+
+          if (trackEl) {
+            scrollEl.classList.add('auto-hide-scroll', 'has-overlay-scroll');
+          } else {
+            scrollEl.classList.remove('has-overlay-scroll');
           }
-          if (this.$el) {
-            this.$el.addEventListener('mousemove', () => {
-              if (!this.visible) this.onHover(true);
-            }, { passive: true });
+
+          if (scrollEl === rootEl) {
+            const onRootScroll = () => this.onScroll();
+            rootEl.addEventListener('scroll', onRootScroll, { passive: true });
+            this._cleanups.push(() => rootEl.removeEventListener('scroll', onRootScroll));
+          }
+
+          const onEnter = () => this.onHover(true);
+          const onLeave = () => this.onHover(false);
+          rootEl.addEventListener('pointerenter', onEnter, { passive: true });
+          rootEl.addEventListener('pointerleave', onLeave, { passive: true });
+          this._cleanups.push(() => {
+            rootEl.removeEventListener('pointerenter', onEnter);
+            rootEl.removeEventListener('pointerleave', onLeave);
+          });
+
+          const forceHide = () => {
+            this.hovering = false;
+            if (!this.dragging) {
+              clearTimeout(this._hideTimer);
+              this.visible = false;
+            }
+          };
+          const onVisChange = () => {
+            if (typeof document !== 'undefined' && document.hidden) forceHide();
+          };
+          if (typeof document !== 'undefined' && document.documentElement) {
+            document.documentElement.addEventListener('mouseleave', forceHide, { passive: true });
+            document.addEventListener('visibilitychange', onVisChange);
+            this._cleanups.push(() => {
+              document.documentElement.removeEventListener('mouseleave', forceHide);
+              document.removeEventListener('visibilitychange', onVisChange);
+            });
+          }
+          if (typeof window !== 'undefined') {
+            const onWinResize = () => this.scheduleThumbUpdate();
+            window.addEventListener('blur', forceHide);
+            window.addEventListener('resize', onWinResize, { passive: true });
+            this._cleanups.push(() => {
+              window.removeEventListener('blur', forceHide);
+              window.removeEventListener('resize', onWinResize);
+            });
+          }
+
+          this.updateThumb();
+
+          if (typeof ResizeObserver !== 'undefined') {
+            const ro = new ResizeObserver(() => this.scheduleThumbUpdate());
+            ro.observe(scrollEl);
+            if (scrollEl.firstElementChild) ro.observe(scrollEl.firstElementChild);
+            if (refEl !== scrollEl) {
+              ro.observe(refEl);
+              if (refEl.firstElementChild) ro.observe(refEl.firstElementChild);
+            }
+            if (rootEl !== scrollEl) ro.observe(rootEl);
+            this._ro = ro;
+          }
+          if (typeof MutationObserver !== 'undefined' && scrollEl.firstElementChild) {
+            const mo = new MutationObserver(() => this.scheduleThumbUpdate());
+            mo.observe(scrollEl.firstElementChild, { childList: true, subtree: true });
+            this._cleanups.push(() => mo.disconnect());
           }
         });
       },
+      destroy() {
+        clearTimeout(this._hideTimer);
+        if (this._thumbRaf !== null && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(this._thumbRaf);
+          this._thumbRaf = null;
+        }
+        if (this._ro) {
+          this._ro.disconnect();
+          this._ro = null;
+        }
+        if (Array.isArray(this._cleanups)) {
+          this._cleanups.forEach((fn) => fn());
+          this._cleanups = null;
+        }
+      },
+      scheduleThumbUpdate() {
+        if (this._thumbRaf !== null || typeof window === 'undefined') return;
+        const run = () => {
+          this._thumbRaf = null;
+          this.updateThumb();
+        };
+        this._thumbRaf = (typeof window.requestAnimationFrame === 'function')
+          ? window.requestAnimationFrame(run)
+          : window.setTimeout(run, 16);
+      },
+      _getScrollEl() {
+        return this._scrollEl || (this.$refs && this.$refs.scroller) || null;
+      },
+      _isPointerInside() {
+        const rootEl = this._rootEl || this.$el;
+        return Boolean(this.hovering && rootEl && rootEl.matches && rootEl.matches(':hover'));
+      },
+      _computeInsets(scrollEl) {
+        if (hasExplicitOffset) {
+          if (explicitOffset >= 16) {
+            return { top: explicitOffset - 4, bottom: 4 };
+          }
+          const half = Math.max(2, Math.round(explicitOffset / 2));
+          return { top: half, bottom: half };
+        }
+        const thead = scrollEl.querySelector('thead');
+        const headH = thead ? thead.getBoundingClientRect().height : 0;
+        if (headH > 0) {
+          return { top: Math.round(headH) + 4, bottom: 4 };
+        }
+        return { top: 4, bottom: 4 };
+      },
+      _scheduleHide(delayMs) {
+        clearTimeout(this._hideTimer);
+        this._hideTimer = setTimeout(() => {
+          if (this.dragging) return;
+          if (!this._isPointerInside()) {
+            this.hovering = false;
+            this.visible = false;
+          }
+        }, delayMs);
+      },
       updateThumb() {
-        const el = this.$refs.scroller;
-        if (!el) return;
-        el.classList.toggle('is-scrolled', el.scrollTop > 0);
-        const clientH = el.clientHeight;
-        const scrollH = el.scrollHeight;
-        if (scrollH <= clientH + 1) {
+        const scrollEl = this._getScrollEl();
+        const refEl = this.$refs && this.$refs.scroller;
+        const rootEl = this._rootEl || this.$el;
+        if (!scrollEl) return;
+
+        const isScrolled = scrollEl.scrollTop > 0 || (refEl && refEl.scrollTop > 0);
+        scrollEl.classList.toggle('is-scrolled', isScrolled);
+        if (refEl && refEl !== scrollEl) refEl.classList.toggle('is-scrolled', isScrolled);
+
+        const clientH = scrollEl.clientHeight;
+        const scrollH = scrollEl.scrollHeight;
+        const hasYScroll = clientH > 0 && scrollH > clientH + 1;
+        scrollEl.classList.toggle('has-y-scroll', hasYScroll);
+        if (refEl && refEl !== scrollEl) refEl.classList.toggle('has-y-scroll', hasYScroll);
+        if (rootEl && rootEl !== scrollEl) rootEl.classList.toggle('has-y-scroll', hasYScroll);
+
+        const trackEl = this._trackEl || (rootEl && rootEl.querySelector(':scope > .overlay-scroll-track, :scope > .overlay-scrollbar-track'));
+        if (!trackEl || !hasYScroll) {
           this.thumbHeight = 0;
-          this.visible = false;
+          this.hovering = this._isPointerInside();
+          if (!this.dragging) {
+            clearTimeout(this._hideTimer);
+            this.visible = false;
+          }
           return;
         }
-        const trackH = Math.max(24, clientH - offset);
-        const h = Math.max(28, Math.round(trackH * (clientH / scrollH)));
-        const maxScroll = scrollH - clientH;
-        const maxTop = trackH - h;
-        this.thumbHeight = h;
-        this.thumbTop = maxScroll > 0 ? Math.round((el.scrollTop / maxScroll) * maxTop) : 0;
+
+        const insets = this._computeInsets(scrollEl);
+        const containerH = Math.floor(
+          (scrollEl !== rootEl && rootEl.clientHeight > 0)
+            ? rootEl.clientHeight
+            : clientH
+        );
+        const hBarH = (scrollEl !== rootEl)
+          ? Math.max(0, Math.ceil(scrollEl.offsetHeight - scrollEl.clientHeight))
+          : 0;
+        const bottomInset = Math.max(6, insets.bottom) + hBarH;
+        const safeTop = Math.min(
+          Math.max(4, Math.ceil(insets.top)),
+          Math.max(4, containerH - bottomInset - 24)
+        );
+        const calcTrackH = Math.max(24, Math.floor(containerH - safeTop - bottomInset));
+        const maxScroll = Math.max(1, scrollH - clientH);
+        const clampedScrollTop = Math.min(maxScroll, Math.max(0, scrollEl.scrollTop));
+
+        if (scrollEl === rootEl) {
+          trackEl.style.top = (Math.floor(clampedScrollTop) + safeTop) + 'px';
+          trackEl.style.bottom = 'auto';
+          trackEl.style.height = calcTrackH + 'px';
+          trackEl.style.right = (2 - scrollEl.scrollLeft) + 'px';
+        } else {
+          trackEl.style.top = safeTop + 'px';
+          trackEl.style.bottom = bottomInset + 'px';
+          trackEl.style.height = '';
+          trackEl.style.right = '';
+        }
+
+        const liveTrackH = (scrollEl !== rootEl && trackEl.clientHeight > 0)
+          ? Math.min(calcTrackH, Math.floor(trackEl.clientHeight))
+          : calcTrackH;
+        const trackH = Math.max(24, liveTrackH);
+
+        this._topInset = safeTop;
+        this._bottomInset = bottomInset;
+        this._trackH = trackH;
+
+        const minThumb = Math.min(24, trackH);
+        const h = Math.max(minThumb, Math.min(trackH, Math.floor(trackH * (clientH / scrollH))));
+        const maxTop = Math.max(0, trackH - h);
+        const nextThumbH = Math.min(h, trackH);
+        const nextThumbTop = Math.min(maxTop, Math.max(0, Math.floor((clampedScrollTop / maxScroll) * maxTop)));
+
+        // Use percentage CSS vars inside the overflow-clipped track so Alpine :style re-renders
+        // (e.g. hover/visibility class toggles) and subpixel/DPI zoom can never shift or clip the thumb.
+        const hRatio = Math.min(1, Math.max(Math.min(1, minThumb / Math.max(24, trackH)), clientH / scrollH));
+        const topRatio = Math.min(Math.max(0, 1 - hRatio), Math.max(0, (clampedScrollTop / maxScroll) * Math.max(0, 1 - hRatio)));
+        trackEl.classList.add('is-pct-positioned');
+        trackEl.style.setProperty('--fw-thumb-top', (topRatio * 100).toFixed(3) + '%');
+        trackEl.style.setProperty('--fw-thumb-h', (hRatio * 100).toFixed(3) + '%');
+
+        const wasHidden = this.thumbHeight === 0 || trackEl.clientHeight === 0;
+        this.thumbHeight = nextThumbH;
+        this.thumbTop = nextThumbTop;
+
+        if (wasHidden && nextThumbH > 0) {
+          this.scheduleThumbUpdate();
+        }
       },
       onScroll() {
         this.updateThumb();
-        if (this.thumbHeight > 0) {
+        if (this.thumbHeight > 0 && this._trackEl) {
           this.visible = true;
-          clearTimeout(this._hideTimer);
-          if (!this.dragging && !this.hovering) {
-            this._hideTimer = setTimeout(() => { this.visible = false; }, 900);
-          }
+          this._scheduleHide(900);
         }
       },
       onHover(enter) {
         this.hovering = Boolean(enter);
-        if (enter) {
-          this.updateThumb();
-          if (this.thumbHeight > 0) {
+        this.updateThumb();
+        if (this.hovering) {
+          if (this.thumbHeight > 0 && this._trackEl) {
             clearTimeout(this._hideTimer);
             this.visible = true;
           }
         } else if (!this.dragging) {
-          clearTimeout(this._hideTimer);
-          this._hideTimer = setTimeout(() => { this.visible = false; }, 400);
+          this._scheduleHide(250);
         }
       },
       startDrag(e) {
-        const el = this.$refs.scroller;
-        if (!el) return;
+        const scrollEl = this._getScrollEl();
+        if (!scrollEl || this.thumbHeight <= 0) return;
         this.dragging = true;
         this.visible = true;
         clearTimeout(this._hideTimer);
         this._dragStartY = e.clientY;
-        this._dragStartScrollTop = el.scrollTop;
+        this._dragStartScrollTop = scrollEl.scrollTop;
         const onMove = (ev) => {
-          const clientH = el.clientHeight;
-          const scrollH = el.scrollHeight;
-          const trackH = Math.max(24, clientH - offset);
+          const clientH = scrollEl.clientHeight;
+          const scrollH = scrollEl.scrollHeight;
+          const trackH = this._trackH || Math.max(24, clientH - this._topInset - this._bottomInset);
           const maxTop = Math.max(1, trackH - this.thumbHeight);
           const maxScroll = Math.max(1, scrollH - clientH);
-          el.scrollTop = this._dragStartScrollTop + ((ev.clientY - this._dragStartY) / maxTop) * maxScroll;
+          scrollEl.scrollTop = this._dragStartScrollTop + ((ev.clientY - this._dragStartY) / maxTop) * maxScroll;
         };
         const onUp = () => {
           this.dragging = false;
           window.removeEventListener('mousemove', onMove);
           window.removeEventListener('mouseup', onUp);
-          this._hideTimer = setTimeout(() => { this.visible = false; }, 900);
+          this.updateThumb();
+          this._scheduleHide(this._isPointerInside() ? 900 : 250);
         };
         window.addEventListener('mousemove', onMove);
         window.addEventListener('mouseup', onUp);
@@ -1710,7 +1946,7 @@
   }
 
   /* ==========================================================================
-     Dynamic Accent Token Engine (Open Color + hex chroma-adaptive chrome)
+     Dynamic Accent Token Engine (Open Color presets & custom hexes)
      ========================================================================== */
   const OPEN_COLORS = {
     gray:   ['#f8f9fa', '#f1f3f5', '#e9ecef', '#dee2e6', '#ced4da', '#adb5bd', '#868e96', '#495057', '#343a40', '#212529'],
@@ -1758,9 +1994,20 @@
   }
 
   function getContrastColor(hexColor) {
-    const { r, g, b } = _fwHexToRgb(hexColor);
-    const yiq = (r * 299 + g * 587 + b * 114) / 1000;
-    return yiq >= 150 ? '#1a1b1e' : '#ffffff';
+    const lum = _fwRelativeLuminance(hexColor);
+    const whiteCr = 1.05 / (lum + 0.05);
+    const darkLum = _fwRelativeLuminance('#0b0c0e');
+    const darkCr = (lum + 0.05) / (darkLum + 0.05);
+    return darkCr > whiteCr ? '#0b0c0e' : '#ffffff';
+  }
+
+  function _fwRelativeLuminance(hex) {
+    const { r, g, b } = _fwHexToRgb(hex);
+    const lin = (v) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
   }
 
   function _fwMutedAccent(hex, isDark) {
@@ -1795,9 +2042,24 @@
 
   /**
    * Computes soft tinted-chrome tokens from an Open Color key or hex string.
+   * Pass `opts.highContrast = true` to mirror `[data-contrast="high"]` inline.
    */
-  function getThemeTokens(rawColor, isDark) {
+  function getThemeTokens(rawColor, isDark, opts) {
+    const highContrast = Boolean(opts && opts.highContrast);
     if (rawColor === 'neutral') {
+      if (highContrast) {
+        return isDark ? {
+          key: 'neutral', baseHex: '#f1f5f9', accentHex: '#f8fafc',
+          titleColor: '#f8fafc', chromeBg: '#22252b', chromeBorder: '#6c757d',
+          mutedAccent: '#cbd5e1', pillBg: 'rgba(255,255,255,0.16)', pillHoverBg: 'rgba(255,255,255,0.24)',
+          pillText: '#ffffff', contrastColor: '#0f172a'
+        } : {
+          key: 'neutral', baseHex: '#1e293b', accentHex: '#0f172a',
+          titleColor: '#0f172a', chromeBg: '#f1f5f9', chromeBorder: '#94a3b8',
+          mutedAccent: '#475569', pillBg: 'rgba(15,23,42,0.10)', pillHoverBg: 'rgba(15,23,42,0.16)',
+          pillText: '#0f172a', contrastColor: '#ffffff'
+        };
+      }
       return isDark ? {
         key: 'neutral', baseHex: '#dee2e6', accentHex: '#e9ecef',
         titleColor: '#f1f3f5', chromeBg: '#25262b', chromeBorder: '#373a40',
@@ -1811,47 +2073,87 @@
       };
     }
     const lower = String(rawColor || 'blue').trim().toLowerCase();
-    const baseHex = _fwNormalizeHex(rawColor);
+    let baseHex = _fwNormalizeHex(rawColor);
+    if (isDark && _fwRelativeLuminance(baseHex) < 0.08) {
+      const darkRgb = _fwHexToRgb(baseHex);
+      baseHex = _fwRgbToHex(
+        darkRgb.r + (255 - darkRgb.r) * 0.36,
+        darkRgb.g + (255 - darkRgb.g) * 0.36,
+        darkRgb.b + (255 - darkRgb.b) * 0.36
+      );
+    }
     const { r, g, b } = _fwHexToRgb(baseHex);
-    const filledFactor = isDark ? 0.82 : 0.84;
-    const accentHex = (OPEN_COLORS[lower] && !isDark)
-      ? OPEN_COLORS[lower][7]
-      : _fwRgbToHex(r * filledFactor, g * filledFactor, b * filledFactor);
-    const titleColor = isDark
-      ? _fwRgbToHex(r + (255 - r) * 0.30, g + (255 - g) * 0.30, b + (255 - b) * 0.30)
-      : _fwRgbToHex(r * 0.80, g * 0.80, b * 0.80);
-    const pillText = isDark
-      ? titleColor
-      : _fwRgbToHex(r * 0.82, g * 0.82, b * 0.82);
+    const isBrightHue = lower === 'yellow' || lower === 'lime';
+    let accentHex, titleColor, pillText, chromeBg, chromeBorder, pillBg, pillHoverBg, mutedAccent;
+
+    if (highContrast) {
+      const filledFactor = isDark ? 0.82 : 0.66;
+      accentHex = (isBrightHue && !isDark)
+        ? baseHex
+        : _fwRgbToHex(r * filledFactor, g * filledFactor, b * filledFactor);
+      titleColor = isDark
+        ? _fwRgbToHex(r * 0.50 + 255 * 0.50, g * 0.50 + 255 * 0.50, b * 0.50 + 255 * 0.50)
+        : _fwRgbToHex(r * (isBrightHue ? 0.48 : 0.56), g * (isBrightHue ? 0.48 : 0.56), b * (isBrightHue ? 0.48 : 0.56));
+      pillText = isDark
+        ? _fwRgbToHex(r * 0.48 + 255 * 0.52, g * 0.48 + 255 * 0.52, b * 0.48 + 255 * 0.52)
+        : _fwRgbToHex(r * (isBrightHue ? 0.45 : 0.52), g * (isBrightHue ? 0.45 : 0.52), b * (isBrightHue ? 0.45 : 0.52));
+      chromeBg = isDark ? _fwMixHex(baseHex, [20, 21, 23], 0.18) : _fwMixHex(baseHex, [255, 255, 255], 0.10);
+      chromeBorder = isDark ? _fwMixHex(baseHex, [148, 163, 184], 0.52) : _fwMixHex(baseHex, [148, 163, 184], 0.45);
+      pillBg = `rgba(${r}, ${g}, ${b}, ${isDark ? 0.24 : 0.14})`;
+      pillHoverBg = `rgba(${r}, ${g}, ${b}, ${isDark ? 0.34 : 0.24})`;
+      mutedAccent = isDark
+        ? _fwMixHex(baseHex, [206, 212, 218], 0.26)
+        : _fwMixHex(baseHex, [51, 65, 85], 0.28);
+    } else {
+      const filledFactor = isDark ? 0.82 : 0.68;
+      accentHex = (isBrightHue && !isDark)
+        ? baseHex
+        : _fwRgbToHex(r * filledFactor, g * filledFactor, b * filledFactor);
+      titleColor = isDark
+        ? _fwRgbToHex(r * 0.64 + 255 * 0.36, g * 0.64 + 255 * 0.36, b * 0.64 + 255 * 0.36)
+        : _fwRgbToHex(r * (isBrightHue ? 0.52 : 0.62), g * (isBrightHue ? 0.52 : 0.62), b * (isBrightHue ? 0.52 : 0.62));
+      pillText = isDark
+        ? _fwRgbToHex(r * 0.62 + 255 * 0.38, g * 0.62 + 255 * 0.38, b * 0.62 + 255 * 0.38)
+        : _fwRgbToHex(r * (isBrightHue ? 0.50 : 0.60), g * (isBrightHue ? 0.50 : 0.60), b * (isBrightHue ? 0.50 : 0.60));
+      chromeBg = isDark ? _fwMixHex(baseHex, [26, 27, 30], 0.14) : _fwMixHex(baseHex, [255, 255, 255], 0.08);
+      chromeBorder = isDark ? _fwMixHex(baseHex, [26, 27, 30], 0.30) : _fwMixHex(baseHex, [255, 255, 255], 0.30);
+      pillBg = `rgba(${r}, ${g}, ${b}, ${isDark ? 0.18 : 0.12})`;
+      pillHoverBg = `rgba(${r}, ${g}, ${b}, ${isDark ? 0.28 : 0.20})`;
+      mutedAccent = isDark
+        ? _fwMixHex(baseHex, [193, 194, 197], 0.24)
+        : _fwMixHex(baseHex, [73, 80, 87], 0.24);
+    }
+
     return {
       key: OPEN_COLORS[lower] ? lower : baseHex,
       baseHex: baseHex,
       accentHex: accentHex,
       titleColor: titleColor,
-      chromeBg: isDark ? _fwMixHex(baseHex, [26, 27, 30], 0.14) : _fwMixHex(baseHex, [255, 255, 255], 0.08),
-      chromeBorder: isDark ? _fwMixHex(baseHex, [26, 27, 30], 0.30) : _fwMixHex(baseHex, [255, 255, 255], 0.30),
-      mutedAccent: _fwMutedAccent(baseHex, isDark),
-      pillBg: `rgba(${r}, ${g}, ${b}, ${isDark ? 0.18 : 0.12})`,
-      pillHoverBg: `rgba(${r}, ${g}, ${b}, ${isDark ? 0.28 : 0.20})`,
+      chromeBg: chromeBg,
+      chromeBorder: chromeBorder,
+      mutedAccent: mutedAccent,
+      pillBg: pillBg,
+      pillHoverBg: pillHoverBg,
       pillText: pillText,
       contrastColor: getContrastColor(accentHex)
     };
   }
 
   /**
-   * Applies an accent key (`'blue'`, `'teal'`, `'amber'`, `'neutral'`, or `'#hex'`)
+   * Applies an accent key (`'blue'`, `'teal'`, `'navy'`, `'neutral'`, or `'#hex'`)
    * onto `:root` or any scoped modal/card element.
    */
-  function applyAccentTheme(el, colorOrNeutral, isDark) {
+  function applyAccentTheme(el, colorOrNeutral, isDark, opts) {
     if (!el || !el.style) return null;
+    const highContrast = Boolean(opts && opts.highContrast);
     if (colorOrNeutral === 'neutral') {
       el.setAttribute('data-theme-mode', 'neutral');
       el.removeAttribute('data-accent');
       ['--accent', '--accent-base', '--accent-filled', '--primary', '--primary-soft', '--primary-border', '--primary-text', '--accent-contrast', '--accent-contrast-dark', '--title-color', '--chrome-bg', '--chrome-border', '--muted-accent', '--pill-bg', '--pill-hover-bg', '--pill-text', '--btn-contrast'].forEach(p => el.style.removeProperty(p));
-      return getThemeTokens('neutral', Boolean(isDark));
+      return getThemeTokens('neutral', Boolean(isDark), { highContrast });
     }
     el.removeAttribute('data-theme-mode');
-    const tokens = getThemeTokens(colorOrNeutral, Boolean(isDark));
+    const tokens = getThemeTokens(colorOrNeutral, Boolean(isDark), { highContrast });
     if (OPEN_COLORS[tokens.key]) el.setAttribute('data-accent', tokens.key);
     else el.removeAttribute('data-accent');
     el.style.setProperty('--accent', tokens.baseHex);
@@ -1867,16 +2169,16 @@
     el.style.setProperty('--pill-bg', tokens.pillBg);
     el.style.setProperty('--pill-hover-bg', tokens.pillHoverBg);
     el.style.setProperty('--pill-text', tokens.pillText);
-    el.style.setProperty('--accent-contrast', getContrastColor(getThemeTokens(colorOrNeutral, false).accentHex));
-    el.style.setProperty('--accent-contrast-dark', getContrastColor(getThemeTokens(colorOrNeutral, true).accentHex));
+    el.style.setProperty('--accent-contrast', getContrastColor(getThemeTokens(colorOrNeutral, false, { highContrast }).accentHex));
+    el.style.setProperty('--accent-contrast-dark', getContrastColor(getThemeTokens(colorOrNeutral, true, { highContrast }).accentHex));
     el.style.setProperty('--muted-accent', tokens.mutedAccent);
     el.style.setProperty('--btn-contrast', tokens.contrastColor);
     return tokens;
   }
 
   /**
-   * Manages Light / Dark / Auto mode + active accent color with localStorage persistence
-   * and live OS `prefers-color-scheme` change handling.
+   * Manages Light / Dark / Auto mode + active accent color + density + contrast + button shape
+   * with localStorage persistence and live OS `prefers-color-scheme` / `prefers-contrast` handling.
    */
   function createThemeController(options) {
     const opts = options || {};
@@ -1885,7 +2187,9 @@
     let state = {
       scheme: opts.defaultScheme || 'auto', // 'light' | 'dark' | 'auto'
       accent: opts.defaultAccent || 'blue',
-      density: opts.defaultDensity || 'comfortable' // 'comfortable' | 'compact'
+      density: opts.defaultDensity || 'comfortable', // 'comfortable' | 'compact'
+      contrast: opts.defaultContrast || 'standard', // 'standard' | 'high' | 'auto'
+      shape: opts.defaultShape || 'pill' // 'pill' | 'crisp'
     };
 
     try {
@@ -1895,6 +2199,8 @@
           if (['light', 'dark', 'auto'].includes(saved.scheme)) state.scheme = saved.scheme;
           if (saved.accent) state.accent = String(saved.accent);
           if (['comfortable', 'compact'].includes(saved.density)) state.density = saved.density;
+          if (['standard', 'high', 'auto'].includes(saved.contrast)) state.contrast = saved.contrast;
+          if (['pill', 'crisp'].includes(saved.shape)) state.shape = saved.shape;
         }
       }
     } catch (e) {}
@@ -1902,11 +2208,20 @@
     const mediaQuery = (typeof window !== 'undefined' && typeof window.matchMedia === 'function')
       ? window.matchMedia('(prefers-color-scheme: dark)')
       : null;
+    const contrastQuery = (typeof window !== 'undefined' && typeof window.matchMedia === 'function')
+      ? window.matchMedia('(prefers-contrast: more)')
+      : null;
 
     function isDarkResolved() {
       if (state.scheme === 'dark') return true;
       if (state.scheme === 'light') return false;
       return Boolean(mediaQuery && mediaQuery.matches);
+    }
+
+    function isHighContrastResolved() {
+      if (state.contrast === 'high') return true;
+      if (state.contrast === 'standard') return false;
+      return Boolean(contrastQuery && contrastQuery.matches);
     }
 
     function apply() {
@@ -1916,8 +2231,13 @@
       else root.setAttribute('data-theme', state.scheme);
       if (state.density === 'compact') root.setAttribute('data-density', 'compact');
       else root.removeAttribute('data-density');
-      const tokens = applyAccentTheme(root, state.accent, isDarkResolved());
-      onChange(Object.assign({}, state, { isDark: isDarkResolved(), tokens: tokens }));
+      if (state.contrast === 'auto') root.removeAttribute('data-contrast');
+      else root.setAttribute('data-contrast', state.contrast);
+      if (state.shape === 'crisp') root.setAttribute('data-shape', 'crisp');
+      else root.removeAttribute('data-shape');
+      const highContrast = isHighContrastResolved();
+      const tokens = applyAccentTheme(root, state.accent, isDarkResolved(), { highContrast });
+      onChange(Object.assign({}, state, { isDark: isDarkResolved(), isHighContrast: highContrast, tokens: tokens }));
       return state;
     }
 
@@ -1932,9 +2252,14 @@
         if (state.scheme === 'auto') apply();
       });
     }
+    if (contrastQuery && typeof contrastQuery.addEventListener === 'function') {
+      contrastQuery.addEventListener('change', () => {
+        if (state.contrast === 'auto') apply();
+      });
+    }
 
     return {
-      getState: () => Object.assign({}, state, { isDark: isDarkResolved() }),
+      getState: () => Object.assign({}, state, { isDark: isDarkResolved(), isHighContrast: isHighContrastResolved() }),
       setScheme(scheme) {
         if (!['light', 'dark', 'auto'].includes(scheme)) return;
         state.scheme = scheme;
@@ -1951,13 +2276,24 @@
         persist();
         apply();
       },
+      setContrast(contrast) {
+        if (!['standard', 'high', 'auto'].includes(contrast)) return;
+        state.contrast = contrast;
+        persist();
+        apply();
+      },
+      setShape(shape) {
+        state.shape = shape === 'crisp' ? 'crisp' : 'pill';
+        persist();
+        apply();
+      },
       apply
     };
   }
 
   /**
    * Pure vanilla JS vertical drag-and-drop & keyboard reorderable list
-   * (pointer and keyboard accessible, zero dependencies).
+   * with zero dependencies.
    * Expects `.fw-sortable-item` children with `.fw-drag-handle` triggers.
    */
   function initPointerSortable(listEl, options) {
@@ -2980,6 +3316,516 @@
   }
 
   /**
+   * Local-timezone-safe business-day helper (`YYYY-MM-DD`).
+   * Skips weekends (always) plus any dates matching `options.disabledDates` or `options.isDateDisabled`.
+   */
+  function addBusinessDays(baseDate, count, options) {
+    const opts = options || {};
+    const toIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    let d;
+    if (typeof baseDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(baseDate)) {
+      const parts = baseDate.split('-').map(Number);
+      d = new Date(parts[0], parts[1] - 1, parts[2]);
+    } else if (baseDate instanceof Date) {
+      d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate());
+    } else {
+      const now = new Date();
+      d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    }
+    const disabledMap = opts.disabledDates instanceof Set
+      ? opts.disabledDates
+      : Array.isArray(opts.disabledDates)
+        ? new Set(opts.disabledDates)
+        : (opts.disabledDates && typeof opts.disabledDates === 'object' ? opts.disabledDates : null);
+    const isBlocked = (dateObj) => {
+      const day = dateObj.getDay();
+      if (day === 0 || day === 6) return true;
+      const iso = toIso(dateObj);
+      if (disabledMap instanceof Set && disabledMap.has(iso)) return true;
+      if (disabledMap && !(disabledMap instanceof Set) && Object.prototype.hasOwnProperty.call(disabledMap, iso)) return true;
+      if (typeof opts.isDateDisabled === 'function' && opts.isDateDisabled(iso, dateObj)) return true;
+      return false;
+    };
+    const steps = Math.max(0, Number(count) || 0);
+    let added = 0;
+    let safety = 0;
+    while (added < steps && safety < 400) {
+      d.setDate(d.getDate() + 1);
+      safety++;
+      if (!isBlocked(d)) added++;
+    }
+    while (steps === 0 && isBlocked(d) && safety < 400) {
+      d.setDate(d.getDate() + 1);
+      safety++;
+    }
+    return toIso(d);
+  }
+
+  /**
+   * 7b. Accessible Calendar Date Picker Popover (or inline month grid).
+   * Enhances a native `<input type="date">` (or container wrapping one) with:
+   * - Weekends / blackout dates / school holidays disabled with visible reason notes
+   * - `minDate`, `maxDate`, and `minBusinessDays` turnaround enforcement
+   * - Optional quick-pick presets inside the calendar footer
+   * - Full keyboard grid navigation (Arrows, Home/End, PageUp/PageDown, Enter/Space, Escape)
+   */
+  function initDatePicker(targetEl, options) {
+    if (!targetEl || typeof document === 'undefined') return null;
+    const opts = options || {};
+    const toIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const parseIso = (iso) => {
+      if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(String(iso))) return null;
+      const [y, m, d] = String(iso).split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      return (dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d) ? dt : null;
+    };
+    const formatDisplay = (iso) => {
+      const dt = parseIso(iso);
+      if (!dt) return opts.placeholder || 'Select date…';
+      if (typeof opts.formatDate === 'function') return opts.formatDate(iso, dt);
+      try {
+        return dt.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+      } catch (e) {
+        return iso;
+      }
+    };
+    const formatMonthYear = (y, m) => {
+      const dt = new Date(y, m, 1);
+      try {
+        return dt.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+      } catch (e) {
+        return `${y}-${String(m + 1).padStart(2, '0')}`;
+      }
+    };
+    const formatLong = (dt) => {
+      try {
+        return dt.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+      } catch (e) {
+        return toIso(dt);
+      }
+    };
+
+    const isInput = targetEl.tagName === 'INPUT' && targetEl.type === 'date';
+    let wrapper;
+    let input;
+    if (isInput) {
+      input = targetEl;
+      if (input.parentElement && input.parentElement.classList.contains('fw-datepicker')) {
+        wrapper = input.parentElement;
+      } else {
+        wrapper = document.createElement('div');
+        wrapper.className = 'fw-datepicker';
+        input.parentNode.insertBefore(wrapper, input);
+        wrapper.appendChild(input);
+      }
+    } else {
+      wrapper = targetEl;
+      wrapper.classList.add('fw-datepicker');
+      input = wrapper.querySelector('input[type="date"]');
+      if (!input) {
+        input = document.createElement('input');
+        input.type = 'date';
+        wrapper.appendChild(input);
+      }
+    }
+    if (wrapper.dataset && wrapper.dataset.fwDatepickerBound === '1' && wrapper._fwDatepickerApi) {
+      return wrapper._fwDatepickerApi;
+    }
+    if (wrapper.dataset) wrapper.dataset.fwDatepickerBound = '1';
+
+    input.classList.add('visually-hidden');
+    input.tabIndex = -1;
+    input.setAttribute('aria-hidden', 'true');
+
+    const disabledLookup = new Map();
+    if (opts.disabledDates instanceof Set) {
+      opts.disabledDates.forEach(d => disabledLookup.set(String(d), 'Unavailable'));
+    } else if (Array.isArray(opts.disabledDates)) {
+      opts.disabledDates.forEach(d => disabledLookup.set(String(d), 'Unavailable'));
+    } else if (opts.disabledDates && typeof opts.disabledDates === 'object') {
+      Object.keys(opts.disabledDates).forEach(k => disabledLookup.set(k, String(opts.disabledDates[k] || 'Unavailable')));
+    }
+
+    const disableWeekends = Boolean(opts.disableWeekends);
+    const minBusinessDays = (opts.minBusinessDays != null && Number(opts.minBusinessDays) >= 0) ? Number(opts.minBusinessDays) : null;
+    const inline = Boolean(opts.inline);
+    const onChange = typeof opts.onChange === 'function' ? opts.onChange : function () {};
+
+    const todayDate = new Date();
+    const todayIso = toIso(new Date(todayDate.getFullYear(), todayDate.getMonth(), todayDate.getDate()));
+
+    function computeMinIso() {
+      let minIso = opts.minDate || input.min || '';
+      if (minBusinessDays !== null) {
+        const bMin = addBusinessDays(todayIso, minBusinessDays, {
+          disabledDates: disabledLookup.size ? Object.fromEntries(disabledLookup) : null,
+          isDateDisabled: opts.isDateDisabled
+        });
+        if (!minIso || bMin > minIso) minIso = bMin;
+      }
+      return minIso;
+    }
+
+    function getDisabledReason(iso) {
+      const dt = parseIso(iso);
+      if (!dt) return 'Invalid date';
+      const minIso = computeMinIso();
+      const maxIso = opts.maxDate || input.max || '';
+      if (disabledLookup.has(iso)) return disabledLookup.get(iso);
+      if (disableWeekends && (dt.getDay() === 0 || dt.getDay() === 6)) return 'Weekend';
+      if (minIso && iso < minIso) {
+        return minBusinessDays !== null ? `Minimum ${minBusinessDays} business days turnaround` : `Earliest: ${formatDisplay(minIso)}`;
+      }
+      if (maxIso && iso > maxIso) return `Latest: ${formatDisplay(maxIso)}`;
+      if (typeof opts.isDateDisabled === 'function') {
+        const res = opts.isDateDisabled(iso, dt);
+        if (res) return typeof res === 'string' ? res : 'Unavailable';
+      }
+      return '';
+    }
+
+    function getEarliestValid() {
+      const minIso = computeMinIso();
+      let cursor = parseIso(minIso) || parseIso(todayIso);
+      for (let i = 0; i < 400; i++) {
+        const iso = toIso(cursor);
+        if (!getDisabledReason(iso)) return iso;
+        cursor.setDate(cursor.getDate() + 1);
+      }
+      return minIso || todayIso;
+    }
+
+    const uid = `fw-cal-${Math.random().toString(36).slice(2, 9)}`;
+    const popId = `${uid}-pop`;
+
+    let trigger = null;
+    if (!inline) {
+      trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.className = 'fw-date-trigger';
+      trigger.setAttribute('popovertarget', popId);
+      trigger.setAttribute('aria-haspopup', 'dialog');
+      trigger.setAttribute('aria-expanded', 'false');
+      if (opts.ariaLabel) trigger.setAttribute('aria-label', opts.ariaLabel);
+      else if (input.id) {
+        const lbl = document.querySelector(`label[for="${input.id}"]`);
+        if (lbl) trigger.setAttribute('aria-label', lbl.textContent.replace(/\*/g, '').trim());
+      }
+      trigger.innerHTML = `<span class="fw-date-trigger-text"></span><span class="fw-date-trigger-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></span>`;
+      wrapper.appendChild(trigger);
+    }
+
+    const cal = document.createElement('div');
+    cal.id = popId;
+    cal.className = inline ? 'fw-calendar is-inline' : 'fw-calendar fw-popover fw-popover-flush';
+    if (!inline) {
+      cal.setAttribute('popover', 'auto');
+      cal.setAttribute('role', 'dialog');
+      cal.setAttribute('aria-label', opts.ariaLabel || 'Choose date');
+    }
+
+    const header = document.createElement('div');
+    header.className = 'fw-cal-header';
+    const prevBtn = document.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.className = 'btn-icon';
+    prevBtn.setAttribute('aria-label', 'Previous month');
+    prevBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>';
+    const titleEl = document.createElement('div');
+    titleEl.className = 'fw-cal-title';
+    titleEl.setAttribute('aria-live', 'polite');
+    const nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'btn-icon';
+    nextBtn.setAttribute('aria-label', 'Next month');
+    nextBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>';
+    header.append(prevBtn, titleEl, nextBtn);
+
+    const body = document.createElement('div');
+    body.className = 'fw-cal-body';
+    const weekdays = document.createElement('div');
+    weekdays.className = 'fw-cal-weekdays';
+    weekdays.setAttribute('aria-hidden', 'true');
+    ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].forEach(wd => {
+      const el = document.createElement('div');
+      el.className = 'fw-cal-weekday';
+      el.textContent = wd;
+      weekdays.appendChild(el);
+    });
+    const grid = document.createElement('div');
+    grid.className = 'fw-cal-grid';
+    grid.setAttribute('role', 'grid');
+    body.append(weekdays, grid);
+
+    const footer = document.createElement('div');
+    footer.className = 'fw-cal-footer';
+    const presetsWrap = document.createElement('div');
+    presetsWrap.className = 'fw-cal-presets';
+    const noteEl = document.createElement('div');
+    noteEl.className = 'fw-cal-note';
+    noteEl.setAttribute('aria-live', 'polite');
+    footer.append(presetsWrap, noteEl);
+
+    cal.append(header, body, footer);
+    wrapper.appendChild(cal);
+
+    let selectedIso = opts.value || input.value || '';
+    const initialDate = parseIso(selectedIso) || parseIso(getEarliestValid()) || parseIso(todayIso);
+    let viewYear = initialDate.getFullYear();
+    let viewMonth = initialDate.getMonth();
+    let focusedIso = selectedIso || toIso(initialDate);
+    const defaultNote = minBusinessDays !== null
+      ? `Earliest available: ${formatDisplay(getEarliestValid())}`
+      : (disableWeekends ? 'Weekends unavailable' : '');
+
+    function setNote(text, isWarning) {
+      noteEl.textContent = text || defaultNote;
+      noteEl.classList.toggle('is-warning', Boolean(isWarning && text));
+    }
+
+    function syncTrigger() {
+      if (!trigger) return;
+      const textEl = trigger.querySelector('.fw-date-trigger-text');
+      const hasVal = Boolean(selectedIso && parseIso(selectedIso));
+      textEl.textContent = hasVal ? formatDisplay(selectedIso) : (opts.placeholder || 'Select date…');
+      trigger.classList.toggle('is-placeholder', !hasVal);
+      trigger.classList.toggle('is-invalid', input.classList.contains('is-invalid'));
+    }
+
+    function setValue(iso, emit) {
+      const next = iso && parseIso(iso) ? String(iso) : '';
+      selectedIso = next;
+      input.value = next;
+      if (next) {
+        const dt = parseIso(next);
+        viewYear = dt.getFullYear();
+        viewMonth = dt.getMonth();
+        focusedIso = next;
+      }
+      syncTrigger();
+      render();
+      if (emit !== false) {
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        onChange(next, parseIso(next));
+      }
+    }
+
+    function renderPresets() {
+      const presets = Array.isArray(opts.presets) ? opts.presets : [
+        ...(minBusinessDays !== null ? [{ label: `Earliest (${minBusinessDays}d)`, value: () => getEarliestValid() }] : [{ label: 'Today', value: () => todayIso }]),
+        { label: '+1 Wk', value: () => { const d = parseIso(getEarliestValid()); d.setDate(d.getDate() + 5); return disableWeekends ? addBusinessDays(getEarliestValid(), 5, { disabledDates: disabledLookup.size ? Object.fromEntries(disabledLookup) : null, isDateDisabled: opts.isDateDisabled }) : toIso(d); } }
+      ];
+      presetsWrap.innerHTML = '';
+      if (!presets.length) {
+        presetsWrap.hidden = true;
+        return;
+      }
+      presetsWrap.hidden = false;
+      presets.forEach(p => {
+        const iso = typeof p.value === 'function' ? p.value() : String(p.value || '');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'fw-cal-preset-btn';
+        btn.textContent = p.label;
+        const reason = iso ? getDisabledReason(iso) : 'Unavailable';
+        btn.disabled = Boolean(reason);
+        if (reason) btn.title = reason;
+        btn.setAttribute('data-active', iso && iso === selectedIso ? 'true' : 'false');
+        btn.addEventListener('click', () => {
+          if (reason) return;
+          setValue(iso, true);
+          close(true);
+        });
+        presetsWrap.appendChild(btn);
+      });
+    }
+
+    function render(focusTargetIso) {
+      titleEl.textContent = formatMonthYear(viewYear, viewMonth);
+      grid.innerHTML = '';
+      const firstOfMonth = new Date(viewYear, viewMonth, 1);
+      const startOffset = firstOfMonth.getDay();
+      const cursor = new Date(viewYear, viewMonth, 1 - startOffset);
+
+      // Always render 6 weeks (42 cells) so popover height never jumps between months
+      for (let i = 0; i < 42; i++) {
+        const dt = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() + i);
+        const iso = toIso(dt);
+        const outside = dt.getMonth() !== viewMonth;
+        const reason = getDisabledReason(iso);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'fw-cal-day' + (outside ? ' is-outside' : '');
+        btn.dataset.iso = iso;
+        btn.textContent = String(dt.getDate());
+        btn.setAttribute('role', 'gridcell');
+        btn.setAttribute('aria-label', reason ? `${formatLong(dt)} (${reason})` : formatLong(dt));
+        if (iso === todayIso) btn.setAttribute('aria-current', 'date');
+        btn.setAttribute('aria-pressed', iso === selectedIso ? 'true' : 'false');
+        if (reason) {
+          btn.setAttribute('aria-disabled', 'true');
+          btn.title = reason;
+        }
+        btn.tabIndex = (iso === focusedIso || (i === 0 && !grid.querySelector('[tabindex="0"]'))) ? 0 : -1;
+
+        btn.addEventListener('pointerenter', () => setNote(reason, Boolean(reason)));
+        btn.addEventListener('focus', () => {
+          focusedIso = iso;
+          setNote(reason, Boolean(reason));
+        });
+        btn.addEventListener('click', () => {
+          if (reason) {
+            setNote(`Unavailable: ${reason}`, true);
+            return;
+          }
+          setValue(iso, true);
+          close(true);
+        });
+        grid.appendChild(btn);
+      }
+
+      if (!grid.querySelector('[tabindex="0"]')) {
+        const fallback = grid.querySelector(`[data-iso="${selectedIso}"]`) || grid.querySelector('.fw-cal-day:not(.is-outside)') || grid.querySelector('.fw-cal-day');
+        if (fallback) fallback.tabIndex = 0;
+      }
+
+      renderPresets();
+      setNote('', false);
+
+      if (focusTargetIso) {
+        const el = grid.querySelector(`[data-iso="${focusTargetIso}"]`);
+        if (el) {
+          grid.querySelectorAll('.fw-cal-day').forEach(b => { b.tabIndex = b === el ? 0 : -1; });
+          el.focus();
+        }
+      }
+    }
+
+    function shiftMonth(delta) {
+      viewMonth += delta;
+      if (viewMonth < 0) { viewMonth = 11; viewYear--; }
+      else if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+      render();
+    }
+
+    function moveFocusBy(daysDelta) {
+      const cur = parseIso(focusedIso) || new Date(viewYear, viewMonth, 1);
+      cur.setDate(cur.getDate() + daysDelta);
+      focusedIso = toIso(cur);
+      viewYear = cur.getFullYear();
+      viewMonth = cur.getMonth();
+      render(focusedIso);
+    }
+
+    function open() {
+      if (inline) return;
+      const base = parseIso(selectedIso) || parseIso(getEarliestValid()) || parseIso(todayIso);
+      viewYear = base.getFullYear();
+      viewMonth = base.getMonth();
+      focusedIso = selectedIso || toIso(base);
+      render();
+      if (typeof cal.showPopover === 'function' && (!cal.matches || !cal.matches(':popover-open'))) {
+        cal.showPopover();
+      }
+      if (trigger && typeof positionAnchoredPopover === 'function') {
+        positionAnchoredPopover(trigger, cal, { align: 'start' });
+      }
+    }
+
+    function close(restoreFocus) {
+      if (inline) return;
+      if (typeof cal.hidePopover === 'function' && cal.matches && cal.matches(':popover-open')) {
+        cal.hidePopover();
+      }
+      if (restoreFocus && trigger && typeof trigger.focus === 'function') trigger.focus();
+    }
+
+    prevBtn.addEventListener('click', () => shiftMonth(-1));
+    nextBtn.addEventListener('click', () => shiftMonth(1));
+    grid.addEventListener('mouseleave', () => setNote('', false));
+    grid.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') { e.preventDefault(); moveFocusBy(1); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); moveFocusBy(-1); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); moveFocusBy(7); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); moveFocusBy(-7); }
+      else if (e.key === 'Home') {
+        e.preventDefault();
+        const dt = parseIso(focusedIso) || new Date(viewYear, viewMonth, 1);
+        moveFocusBy(-dt.getDay());
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        const dt = parseIso(focusedIso) || new Date(viewYear, viewMonth, 1);
+        moveFocusBy(6 - dt.getDay());
+      } else if (e.key === 'PageUp') {
+        e.preventDefault();
+        const dt = parseIso(focusedIso) || new Date(viewYear, viewMonth, 1);
+        dt.setMonth(dt.getMonth() - 1);
+        focusedIso = toIso(dt);
+        viewYear = dt.getFullYear();
+        viewMonth = dt.getMonth();
+        render(focusedIso);
+      } else if (e.key === 'PageDown') {
+        e.preventDefault();
+        const dt = parseIso(focusedIso) || new Date(viewYear, viewMonth, 1);
+        dt.setMonth(dt.getMonth() + 1);
+        focusedIso = toIso(dt);
+        viewYear = dt.getFullYear();
+        viewMonth = dt.getMonth();
+        render(focusedIso);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        close(true);
+      }
+    });
+
+    if (!inline) {
+      cal.addEventListener('toggle', (ev) => {
+        const isOpen = ev.newState === 'open';
+        if (trigger) trigger.setAttribute('aria-expanded', String(isOpen));
+        if (isOpen) {
+          const base = parseIso(selectedIso) || parseIso(getEarliestValid()) || parseIso(todayIso);
+          viewYear = base.getFullYear();
+          viewMonth = base.getMonth();
+          focusedIso = selectedIso || toIso(base);
+          render();
+          if (trigger && typeof positionAnchoredPopover === 'function') {
+            positionAnchoredPopover(trigger, cal, { align: 'start' });
+          }
+          requestAnimationFrame(() => {
+            const target = grid.querySelector(`[data-iso="${focusedIso}"]`) || grid.querySelector('[tabindex="0"]');
+            if (target && typeof target.focus === 'function') target.focus();
+          });
+        }
+      });
+    }
+
+    if (selectedIso) input.value = selectedIso;
+    syncTrigger();
+    render();
+
+    const api = {
+      getValue: () => selectedIso,
+      setValue,
+      getEarliestValid,
+      open,
+      close,
+      refresh: () => { syncTrigger(); render(); },
+      destroy: () => {
+        if (trigger && trigger.parentNode) trigger.parentNode.removeChild(trigger);
+        if (cal && cal.parentNode) cal.parentNode.removeChild(cal);
+        input.classList.remove('visually-hidden');
+        input.removeAttribute('aria-hidden');
+        input.tabIndex = 0;
+        if (wrapper.dataset) delete wrapper.dataset.fwDatepickerBound;
+        delete wrapper._fwDatepickerApi;
+      }
+    };
+    wrapper._fwDatepickerApi = api;
+    return api;
+  }
+
+  /**
    * 8. File / CSV Dropzone with drag-over state, size/extension check & file chips.
    */
   function initDropzone(zoneEl, options) {
@@ -3783,6 +4629,27 @@
         });
       }
 
+      function getSiblingNaturalWidth(sib) {
+        const sr = sib.getBoundingClientRect();
+        const cs = window.getComputedStyle(sib);
+        const flexGrow = parseFloat(cs.flexGrow) || 0;
+        if (flexGrow > 0 && cs.display.includes('flex') && sib.children.length > 0) {
+          const gap = parseFloat(cs.columnGap) || parseFloat(cs.gap) || 0;
+          const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+          const kids = Array.from(sib.children).filter(k => {
+            if (k.hidden) return false;
+            const ks = window.getComputedStyle(k);
+            return ks.display !== 'none' && ks.visibility !== 'hidden' && ks.position !== 'absolute' && ks.position !== 'fixed';
+          });
+          if (kids.length > 0) {
+            const contentW = pad + gap * Math.max(0, kids.length - 1)
+              + kids.reduce((acc, k) => acc + k.getBoundingClientRect().width, 0);
+            return Math.min(sr.width, contentW);
+          }
+        }
+        return sib.scrollWidth > sr.width + 1 ? sib.scrollWidth : sr.width;
+      }
+
       function getAvailableRowSpace() {
         const parent = group.parentElement;
         if (!parent || typeof window === 'undefined' || !window.getComputedStyle) return Infinity;
@@ -3800,8 +4667,7 @@
         // onto row 2 during expansion never fools the check into seeing an empty row.
         let allSibsW = 0;
         allSiblings.forEach(sib => {
-          const sr = sib.getBoundingClientRect();
-          allSibsW += (sib.scrollWidth > sr.width + 1 ? sib.scrollWidth : sr.width) + colGap;
+          allSibsW += getSiblingNaturalWidth(sib) + colGap;
         });
         const singleRowFree = parentInnerW - (baseW + allSibsW);
         if (singleRowFree >= 0 || allSiblings.length === 0) {
@@ -3814,7 +4680,7 @@
         allSiblings.forEach(sib => {
           const sr = sib.getBoundingClientRect();
           if (gr.height > 0 && (sr.bottom <= gr.top + 1 || sr.top >= gr.bottom - 1)) return;
-          rowSibsW += (sib.scrollWidth > sr.width + 1 ? sib.scrollWidth : sr.width) + colGap;
+          rowSibsW += getSiblingNaturalWidth(sib) + colGap;
         });
         return parentInnerW - (baseW + rowSibsW);
       }
@@ -4567,6 +5433,7 @@
       if (groups.length === 0) return;
       const activeGroup = groups.find(g => g.hasActive) || groups[0];
       const activeItem = activeGroup.items.find(b => b.classList.contains('active')) || activeGroup.items[0];
+      if (!activeItem) return;
       const activeItemLabel = readText(activeItem.querySelector('.sidebar-item-label') || activeItem);
       const activeItemIcon = activeItem.querySelector('.sidebar-icon');
       const subItems = getSubItemsForItem(activeItem);
@@ -4727,6 +5594,119 @@
         popListeners.forEach(p => p.el.removeEventListener('beforetoggle', p.fn));
       }
     };
+  }
+
+  /**
+   * 17. Top Bar Button Navigation (`.fw-topbar-nav`, `.topnav-tabs`).
+   * Adds roving ArrowLeft/ArrowRight/Home/End keyboard navigation for tablists
+   * and optional click/selection syncing without requiring a sidebar.
+   */
+  function initTopnav(root, options) {
+    if (typeof document === 'undefined') return;
+    const opts = options || {};
+    const onSelect = typeof opts.onSelect === 'function' ? opts.onSelect : null;
+    const scope = (root && typeof root.querySelectorAll === 'function') ? root : document;
+
+    scope.querySelectorAll('.fw-topbar-nav, .topnav-tabs').forEach(nav => {
+      if (nav.dataset && nav.dataset.fwTopnavBound === '1') return;
+      if (nav.dataset) nav.dataset.fwTopnavBound = '1';
+      const isTablist = nav.getAttribute('role') === 'tablist';
+
+      function getButtons() {
+        return Array.from(nav.querySelectorAll('.fw-topbar-btn, .topnav-tab'))
+          .filter(el => !el.disabled && !el.hidden && el.offsetParent !== null);
+      }
+
+      if (isTablist) {
+        const btns = getButtons();
+        btns.forEach((btn, idx) => {
+          if (!btn.hasAttribute('tabindex')) {
+            const active = btn.getAttribute('aria-selected') === 'true' || btn.classList.contains('active');
+            btn.setAttribute('tabindex', active || (!btns.some(b => b.getAttribute('aria-selected') === 'true' || b.classList.contains('active')) && idx === 0) ? '0' : '-1');
+          }
+        });
+      }
+
+      nav.addEventListener('keydown', (e) => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+        const btns = getButtons();
+        const idx = btns.indexOf(e.target.closest('.fw-topbar-btn, .topnav-tab'));
+        if (idx === -1 || btns.length < 2) return;
+        let nextIdx = idx;
+        if (e.key === 'ArrowRight') nextIdx = (idx + 1) % btns.length;
+        else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + btns.length) % btns.length;
+        else if (e.key === 'Home') nextIdx = 0;
+        else if (e.key === 'End') nextIdx = btns.length - 1;
+        e.preventDefault();
+        const nextBtn = btns[nextIdx];
+        if (isTablist) {
+          btns.forEach(b => b.setAttribute('tabindex', b === nextBtn ? '0' : '-1'));
+        }
+        nextBtn.focus();
+        if (typeof nextBtn.scrollIntoView === 'function') {
+          try { nextBtn.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (err) {}
+        }
+        if (isTablist && opts.activateOnArrow !== false) nextBtn.click();
+      });
+
+      if (onSelect) {
+        nav.addEventListener('click', (e) => {
+          const btn = e.target.closest('.fw-topbar-btn, .topnav-tab');
+          if (!btn || !nav.contains(btn) || btn.disabled) return;
+          onSelect(btn, btn.getAttribute('data-nav-target') || btn.id || '', nav);
+        });
+      }
+    });
+  }
+
+  /**
+   * 18. Numeric Quantity Steppers (`.fw-qty-stepper` + `[data-qty-target]` quick chips).
+   * Respects `min`, `max`, and `step` attributes and dispatches `input`/`change`.
+   */
+  function initQtySteppers(root) {
+    if (typeof document === 'undefined') return;
+    const scope = (root && typeof root.querySelectorAll === 'function') ? root : document;
+
+    function applyValue(input, nextVal) {
+      const min = input.min !== '' ? Number(input.min) : -Infinity;
+      const max = input.max !== '' ? Number(input.max) : Infinity;
+      const step = input.step && input.step !== 'any' ? Math.max(0.0001, Number(input.step)) : 1;
+      let val = Number.isFinite(nextVal) ? nextVal : (Number.isFinite(min) ? min : 0);
+      val = Math.max(min, Math.min(max, val));
+      if (Number.isFinite(min) && step > 1) {
+        val = min + Math.round((val - min) / step) * step;
+        val = Math.max(min, Math.min(max, val));
+      }
+      input.value = String(val);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    scope.querySelectorAll('.fw-qty-stepper').forEach(stepper => {
+      if (stepper.dataset && stepper.dataset.fwQtyBound === '1') return;
+      if (stepper.dataset) stepper.dataset.fwQtyBound = '1';
+      const input = stepper.querySelector('.fw-qty-input, input[type="number"]');
+      if (!input) return;
+      stepper.querySelectorAll('[data-qty-delta]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const delta = Number(btn.getAttribute('data-qty-delta')) || 0;
+          const step = input.step && input.step !== 'any' ? Number(input.step) : 1;
+          const cur = input.value === '' ? (Number(input.min) || 0) : Number(input.value);
+          applyValue(input, cur + delta * (Math.abs(delta) === 1 ? step : 1));
+        });
+      });
+    });
+
+    scope.querySelectorAll('[data-qty-target][data-qty-value]').forEach(chip => {
+      if (chip.dataset && chip.dataset.fwQtyChipBound === '1') return;
+      if (chip.dataset) chip.dataset.fwQtyChipBound = '1';
+      chip.addEventListener('click', () => {
+        const targetId = chip.getAttribute('data-qty-target');
+        const input = targetId ? document.getElementById(targetId) : null;
+        if (!input) return;
+        applyValue(input, Number(chip.getAttribute('data-qty-value')));
+      });
+    });
   }
 
   /**
@@ -6290,6 +7270,8 @@
       if (typeof initAccordions === 'function') initAccordions(document);
       if (typeof initTooltips === 'function') initTooltips(document);
       if (typeof initCollapsedSidebarTooltips === 'function') initCollapsedSidebarTooltips();
+      if (typeof initTopnav === 'function') initTopnav(document);
+      if (typeof initQtySteppers === 'function') initQtySteppers(document);
 
       if (typeof MutationObserver !== 'undefined' && document.body) {
         let timer = null;
@@ -6300,6 +7282,8 @@
             if (typeof initExpandingGroups === 'function') initExpandingGroups(document);
             if (typeof initAccordions === 'function') initAccordions(document);
             if (typeof initTooltips === 'function') initTooltips(document);
+            if (typeof initTopnav === 'function') initTopnav(document);
+            if (typeof initQtySteppers === 'function') initQtySteppers(document);
           }, 120);
         });
         mo.observe(document.body, { childList: true, subtree: true });
